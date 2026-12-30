@@ -30,6 +30,7 @@ export const settings = persisted('wisiscalper_settings', {
   symbol: 'BTC',
   tfs: ['1m', '3m', '5m', '15m'],
   posOn: {}, // timeframe -> linee della posizione visibili
+  obdOn: {}, // timeframe -> zone OBD visibili
   code: '',
 })
 export const ticket = persisted('wisiscalper_ticket', {

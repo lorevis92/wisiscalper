@@ -24,5 +24,6 @@ Dopo averle aggiunte serve un **Redeploy**.
 ## Com'è fatta
 - `server/lighter.js` prepara, firma e invia gli ordini. `server/signer/` è il firmatario ufficiale di Lighter (pacchetto `lighter-ts` 1.1.3 di elliottech, Apache 2.0), controllato con la sua impronta a ogni avvio.
 - `src/lib/feed.js` riceve prezzi, book e candele in WebSocket: non consumano le 60 richieste al minuto.
+- `src/lib/orderBlocks.js` è l'OBD (Order Block Detector): stesse regole di RSI ALGO SYSTEM sulle candele e i volumi di Lighter. Le candele più vecchie si chiedono solo se mancano zone.
 - `src/lib/paper.js` è la Prova, `src/lib/real.js` il Reale. L'interfaccia è identica.
 - Le funzioni girano a Tokyo (`hnd1` in `vercel.json`), dove sta Lighter: meno attesa tra firma e invio.

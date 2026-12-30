@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { CandlestickSeries, createChart, createSeriesMarkers, LineSeries, LineStyle } from 'lightweight-charts'
 import { MARKETS, STOCH, TFS } from '../lib/config.js'
-import { candles, onCandles } from '../lib/feed.js'
+import { candles, loadOlder, longCandles, onCandles } from '../lib/feed.js'
 import { stochRsi } from '../lib/indicators.js'
+import { obdPrimitive, orderBlocks } from '../lib/orderBlocks.js'
 import { setLevels } from '../lib/broker.js'
 import { levelError, pnlAt } from '../lib/calc.js'
 import { fmt, roundTo, usd } from '../lib/num.js'
@@ -53,6 +54,7 @@ function Chart({ symbol, tf }) {
   const box = useRef(null), api = useRef(null)
   const pos = useStore(account, (a) => a.positions[symbol])
   const on = useStore(settings, (s) => !!s.posOn[tf.id])
+  const obd = useStore(settings, (s) => !!s.obdOn[tf.id])
   const m = MARKETS[symbol]
 
   useEffect(() => {
@@ -91,6 +93,21 @@ function Chart({ symbol, tf }) {
     chart.panes()[1].setStretchFactor(1)
     api.current = { chart, price, markers: createSeriesMarkers(price, []), levels: null, c }
 
+    // Zone OBD: si ricalcolano solo quando cambia una candela chiusa, non a ogni prezzo.
+    const zones = obdPrimitive(c)
+    price.attachPrimitive(zones)
+    let sig = ''
+    const drawObd = () => {
+      const list = candles(symbol, tf.id)
+      if (!settings.get().obdOn[tf.id] || list.length < 2) { if (sig) { sig = ''; zones.set(null) } return }
+      const long = longCandles(symbol, tf.id)
+      const b = long.list.at(-2)
+      const now = [long.list.length, long.list[0].time, long.start, b.time, b.high, b.low, b.close, b.volume].join()
+      if (now !== sig) { sig = now; zones.set(orderBlocks(long.list, long.start), long.list.length - list.length, list.length) }
+      if (zones.wantsHistory()) loadOlder(symbol, tf.base)
+    }
+    api.current.drawObd = drawObd
+
     let first = true, lastTime = 0
     const draw = (full) => {
       const list = candles(symbol, tf.id)
@@ -107,11 +124,14 @@ function Chart({ symbol, tf }) {
       }
       lastTime = list.at(-1).time
       if (first) { first = false; chart.timeScale().setVisibleLogicalRange({ from: list.length - 58, to: list.length + 4 }) }
+      drawObd()
     }
     draw(true)
     const off = onCandles((s, base, reset) => { if (s === symbol && base === tf.base) draw(reset) })
     return () => { off(); api.current = null; chart.remove() }
   }, [])
+
+  useEffect(() => { api.current?.drawObd() }, [obd])
 
   const visible = !!(on && pos)
   useEffect(() => {
@@ -128,12 +148,15 @@ function Chart({ symbol, tf }) {
   return (
     <article className="card">
       <div className="card-head">
-        <h3>{tf.id}</h3>
-        <Countdown sec={tf.sec} />
-        <button className="posbtn" aria-pressed={on} onClick={() => {
-          settings.set((s) => ({ posOn: { ...s.posOn, [tf.id]: !on } }))
-          if (!on && !pos) toast('Le linee compaiono quando hai una posizione aperta')
-        }}>POSITION</button>
+        <div><h3>{tf.id}</h3><Countdown sec={tf.sec} /></div>
+        <div className="tools">
+          <button aria-pressed={obd} aria-label="Order Block Detector: zone di supporto e resistenza"
+            onClick={() => settings.set((s) => ({ obdOn: { ...s.obdOn, [tf.id]: !obd } }))}>OBD</button>
+          <button aria-pressed={on} onClick={() => {
+            settings.set((s) => ({ posOn: { ...s.posOn, [tf.id]: !on } }))
+            if (!on && !pos) toast(`Nessuna posizione aperta su ${symbol}: entrata, TP e SL compaiono quando ne apri una`)
+          }}>POSITION</button>
+        </div>
       </div>
       <div className="plot">
         <div ref={box} className="canvas" />
@@ -164,7 +187,7 @@ function Overlay({ api, pos, m }) {
       if (a) {
         const h = a.chart.panes()[0].getHeight()
         const right = a.chart.priceScale('right').width()
-        const used = []
+        const pills = []
         for (const kind of ['entry', 'sl', 'tp']) {
           const el = els.current[kind]
           if (!el) continue
@@ -176,11 +199,17 @@ function Overlay({ api, pos, m }) {
           el.style.right = `${right}px`
           el.style.transform = `translateY(${cy}px)`
           el.dataset.off = y < 0 ? 'up' : y > h ? 'down' : ''
-          // Etichette vicine: si affiancano invece di coprirsi.
-          const near = used.filter((u) => Math.abs(u - cy) < 25).length
-          el.style.setProperty('--shift', near)
-          used.push(cy)
+          pills.push({ el, y, cy, at: cy })
         }
+        // Etichette vicine: si impilano nell'ordine dei prezzi, così ognuna si prende col dito. Le linee restano al loro prezzo.
+        pills.sort((p, q) => p.y - q.y)
+        const GAP = 32
+        for (let i = 1; i < pills.length; i++) pills[i].at = Math.max(pills[i].at, pills[i - 1].at + GAP)
+        for (let i = pills.length - 1, max = h - 13; i >= 0; i--, max -= GAP) pills[i].at = Math.min(pills[i].at, max)
+        pills.forEach((p, i) => {
+          p.el.style.setProperty('--dy', `${p.at - p.cy}px`)
+          p.el.dataset.near = [pills[i - 1], pills[i + 1]].some((q) => q && Math.abs(q.at - p.at) < 48) ? 'y' : ''
+        })
       }
       id = requestAnimationFrame(place)
     }
@@ -193,16 +222,19 @@ function Overlay({ api, pos, m }) {
       if (account.get().busy) return
       e.preventDefault()
       e.currentTarget.setPointerCapture(e.pointerId)
-      drag.current = { kind, price: pos[kind], y0: e.clientY, c0: api.current.price.priceToCoordinate(pos[kind]) }
+      // Un livello fuori scala si prende dal bordo, dove sta la sua etichetta.
+      const h = api.current.chart.panes()[0].getHeight()
+      const c0 = Math.min(h, Math.max(0, api.current.price.priceToCoordinate(pos[kind])))
+      drag.current = { kind, price: pos[kind], y0: e.clientY, c0 }
       setGhost({ kind, price: pos[kind] })
     },
     onPointerMove: (e) => {
       const g = drag.current
       if (!g) return
-      const p = api.current?.price.coordinateToPrice(g.c0 + e.clientY - g.y0)
+      g.moved = g.moved || Math.abs(e.clientY - g.y0) > 3
+      const p = g.moved && api.current?.price.coordinateToPrice(g.c0 + e.clientY - g.y0)
       if (!(p > 0)) return
       g.price = roundTo(p, m.pd)
-      g.moved = g.moved || Math.abs(e.clientY - g.y0) > 3
       setGhost({ kind, price: g.price })
     },
     onPointerUp: async () => {

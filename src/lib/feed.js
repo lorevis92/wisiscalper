@@ -8,7 +8,7 @@ const listeners = new Set()
 export const onCandles = (f) => (listeners.add(f), () => listeners.delete(f))
 const emit = (symbol, base, reset) => listeners.forEach((f) => f(symbol, base, reset))
 
-const row = (c) => ({ time: Math.floor((c.t > 1e12 ? c.t / 1000 : c.t)), open: +c.o, high: +c.h, low: +c.l, close: +c.c })
+const row = (c) => ({ time: Math.floor((c.t > 1e12 ? c.t / 1000 : c.t)), open: +c.o, high: +c.h, low: +c.l, close: +c.c, volume: +c.v || 0 })
 
 async function page(symbol, base, end) {
   const q = `market_id=${MARKETS[symbol].id}&resolution=${base}&start_timestamp=0&end_timestamp=${end}&count_back=500`
@@ -27,8 +27,41 @@ async function loadBase(symbol, base) {
   const map = new Map(list.map((c) => [c.time, c]))
   const old = data[`${symbol}:${base}`]?.list.at(-1)
   if (old && old.time >= (list.at(-1)?.time ?? 0)) map.set(old.time, old)
-  data[`${symbol}:${base}`] = { list: [...map.values()].sort((a, b) => a.time - b.time), at: Date.now() }
+  const next = [...map.values()].sort((a, b) => a.time - b.time)
+  keepOlder(`${symbol}:${base}`, next)
+  data[`${symbol}:${base}`] = { list: next, at: Date.now() }
   emit(symbol, base, true)
+}
+// Candele più vecchie, chieste solo dall'OBD e tenute a parte: grafico, Stoch RSI e Prova usano sempre `data`.
+const older = {} // stessa chiave di data -> { list, start, busy, retry }
+function keepOlder(key, next) {
+  const o = older[key]
+  if (!o || !next.length) return
+  const all = [...o.list, ...(data[key]?.list || [])]
+  // Se tra le vecchie e le nuove c'è un buco si riparte da zero.
+  if (all.length && all.at(-1).time >= next[0].time) o.list = all.filter((c) => c.time < next[0].time)
+  else older[key] = { list: [], start: false }
+}
+let queue = Promise.resolve() // una richiesta alla volta e distanziate: il limite è 60 al minuto
+export function loadOlder(symbol, base) {
+  const key = `${symbol}:${base}`
+  const o = (older[key] ??= { list: [], start: false })
+  if (o.busy || o.start || Date.now() < (o.retry || 0) || !data[key]?.list.length) return
+  o.busy = true
+  queue = queue.then(async () => {
+    const head = () => (o.list[0] || data[key].list[0]).time
+    const from = head()
+    try {
+      const rows = symbol === current ? (await page(symbol, base, from * 1000 - 1)).filter((c) => c.time < from) : null
+      if (rows && older[key] === o && head() === from) {
+        if (rows.length) o.list = [...rows.sort((a, b) => a.time - b.time), ...o.list]
+        else o.start = true
+      }
+    } catch { o.retry = Date.now() + 15000 }
+    o.busy = false
+    if (symbol === current) emit(symbol, base, false)
+    await new Promise((r) => setTimeout(r, 1200))
+  })
 }
 const loading = new Set()
 export async function loadCandles(symbol, force) {
@@ -43,20 +76,28 @@ function merge(symbol, base, c) {
   const d = data[`${symbol}:${base}`]
   if (!d) return
   const last = d.list.at(-1)
-  if (!last || c.time > last.time) { d.list.push(c); if (d.list.length > 1400) d.list.shift() }
+  if (!last || c.time > last.time) { d.list.push(c); if (d.list.length > 1400) { const gone = d.list.shift(); older[`${symbol}:${base}`]?.list.push(gone) } }
   else if (c.time === last.time) d.list[d.list.length - 1] = c
   else { const i = d.list.findLastIndex((x) => x.time === c.time); if (i >= 0) d.list[i] = c }
 }
 export function candles(symbol, tfId) {
   const tf = TFS.find((t) => t.id === tfId)
   const src = data[`${symbol}:${tf.base}`]?.list
-  if (!src) return []
+  return src ? group(src, tf) : []
+}
+// Le candele del timeframe con davanti quelle più vecchie già caricate. start = si parte dall'inizio dello storico.
+export function longCandles(symbol, tfId) {
+  const tf = TFS.find((t) => t.id === tfId), key = `${symbol}:${tf.base}`
+  const o = older[key]
+  return { list: group([...(o?.list || []), ...(data[key]?.list || [])], tf), start: !!o?.start }
+}
+function group(src, tf) {
   if (tf.sec === BASE_SEC[tf.base]) return src
   const out = []
   for (const c of src) {
     const time = Math.floor(c.time / tf.sec) * tf.sec
     const last = out.at(-1)
-    if (last?.time === time) { last.high = Math.max(last.high, c.high); last.low = Math.min(last.low, c.low); last.close = c.close }
+    if (last?.time === time) { last.high = Math.max(last.high, c.high); last.low = Math.min(last.low, c.low); last.close = c.close; last.volume += c.volume }
     else out.push({ ...c, time })
   }
   if (out.length && out[0].time < src[0].time) out.shift() // prima candela incompleta
