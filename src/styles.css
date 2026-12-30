@@ -13,7 +13,6 @@
 :root[data-theme=dark] {
   --bg: #111111; --ink: #F6F6F6; --on-ink: #111111; --text2: #A3A3A3; --muted: #7C7C7C; --dash: #4A4A4A; --grid: #242424;
   --red: #FF4B3E; --green: #12B981; --tape: rgba(244,186,36,.85);
-  --tex: url(/art/tex-swirl.jpg);
   color-scheme: dark;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }

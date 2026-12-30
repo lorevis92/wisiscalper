@@ -8,7 +8,7 @@ Scalping su BTC ed ETH con Lighter: grafici con Stoch RSI su più timeframe, ord
 React + Vite, funzioni su Vercel, nessun database: le preferenze restano nel browser.
 
 ## Immagini
-`public/art/`: logo in testata, foto di Whiskey (`mood-*.jpg`) e sfondi della testata (`tex-sky` chiaro, `tex-swirl` scuro).
+`public/art/`: logo in testata, foto di Whiskey (`mood-*.jpg`) e `tex-sky.jpg`, il cielo dell'Urlo, sfondo della testata su tutti gli schermi e in entrambi i temi (`tex-swirl.jpg` non è usata).
 
 ## Variabili su Vercel (servono solo per Reale)
 | Nome | Cosa mettere |
