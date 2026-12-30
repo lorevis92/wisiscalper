@@ -1,0 +1,54 @@
+import { useSyncExternalStore } from 'react'
+
+export function createStore(initial) {
+  let state = initial
+  const subs = new Set()
+  return {
+    get: () => state,
+    set(patch) {
+      state = { ...state, ...(typeof patch === 'function' ? patch(state) : patch) }
+      subs.forEach((f) => f())
+    },
+    sub: (f) => (subs.add(f), () => subs.delete(f)),
+  }
+}
+export const useStore = (store, sel) => useSyncExternalStore(store.sub, () => sel(store.get()))
+
+const load = (key, def) => {
+  try { return { ...def, ...JSON.parse(localStorage.getItem(key) || '{}') } } catch { return def }
+}
+export function persisted(key, def) {
+  const s = createStore(load(key, def))
+  s.sub(() => { try { localStorage.setItem(key, JSON.stringify(s.get())) } catch { /* memoria del browser non disponibile */ } })
+  return s
+}
+
+// Preferenze: tutto resta com'era l'ultima volta.
+export const settings = persisted('wisiscalper_settings', {
+  theme: 'light',
+  mode: 'paper', // 'paper' = Prova, 'real' = Reale
+  symbol: 'BTC',
+  tfs: ['1m', '3m', '5m', '15m'],
+  posOn: {}, // timeframe -> linee della posizione visibili
+  code: '',
+})
+export const ticket = persisted('wisiscalper_ticket', {
+  margin: 1000,
+  recent: [500, 1000, 2000],
+  lev: 10,
+  sl: { on: true, unit: 'pct', pct: 0.2 },
+  tp: { on: true, unit: 'pct', pct: 0.4 },
+  marginMode: 'isolated',
+  slip: 0.1,
+})
+// Dati che cambiano di continuo.
+export const live = createStore({ px: {}, conn: 'off' }) // px[symbol] = {last, mark, bid, ask, change}
+export const account = createStore({ positions: {}, balance: null, equity: null, busy: null })
+export const toasts = createStore({ list: [] })
+
+let tid = 0
+export function toast(text, kind = 'info', ms = 4500) {
+  const id = ++tid
+  toasts.set((s) => ({ list: [...s.list.slice(-2), { id, text, kind }] }))
+  setTimeout(() => toasts.set((s) => ({ list: s.list.filter((t) => t.id !== id) })), ms)
+}

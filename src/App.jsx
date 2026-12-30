@@ -1,0 +1,54 @@
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { startFeed, watch } from './lib/feed.js'
+import { startPaper, syncPaper } from './lib/paper.js'
+import { connectReal, disconnectReal } from './lib/real.js'
+import { account, settings, toast, toasts, useStore } from './lib/store.js'
+import Header from './ui/Header.jsx'
+import Trade from './ui/Trade.jsx'
+import Charts from './ui/Charts.jsx'
+import Menu from './ui/Menu.jsx'
+
+let booted = false
+
+export default function App() {
+  const theme = useStore(settings, (s) => s.theme)
+  const symbol = useStore(settings, (s) => s.symbol)
+  const mode = useStore(settings, (s) => s.mode)
+  const [menu, setMenu] = useState(false)
+
+  useEffect(() => {
+    if (!booted) { booted = true; startFeed(settings.get().symbol); startPaper() } else watch(symbol)
+  }, [symbol])
+
+  useEffect(() => {
+    account.set({ positions: {}, balance: null })
+    if (mode === 'paper') { disconnectReal(); syncPaper(); return }
+    connectReal().catch((e) => {
+      settings.set({ mode: 'paper' })
+      toast(`Reale non disponibile: ${e.message}`, 'loss', 9000)
+    })
+  }, [mode])
+
+  // Prima dei grafici, che leggono i colori dal tema.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme
+    document.querySelector('meta[name=theme-color]').content = theme === 'dark' ? '#111111' : '#FFFFFF'
+  }, [theme])
+
+  return (
+    <>
+      <div className="top">
+        <Header onMenu={() => setMenu(true)} />
+        <Trade key={`${symbol}:${mode}`} symbol={symbol} />
+      </div>
+      <main><Charts symbol={symbol} theme={theme} /></main>
+      {menu && <Menu onClose={() => setMenu(false)} />}
+      <Toasts />
+    </>
+  )
+}
+
+function Toasts() {
+  const list = useStore(toasts, (s) => s.list)
+  return <div className="toasts" role="status">{list.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>)}</div>
+}

@@ -1,0 +1,124 @@
+// Reale: gli ordini passano da /api/trade (la chiave resta su Vercel), posizioni e ordini arrivano in diretta da Lighter.
+import { MARKETS, symbolOf } from './config.js'
+import { liquidation } from './calc.js'
+import { account, persisted, settings, toast } from './store.js'
+import { ws } from './ws.js'
+
+const meta = persisted('wisiscalper_real', { opened: {} }) // quando è stata aperta ogni posizione, per il segno sul grafico
+let acc = null, raw = {}, orders = {}, timer = null, balance = null
+
+export async function api(action, body = {}, code = settings.get().code) {
+  let res
+  try {
+    res = await fetch('/api/trade', { method: 'POST', headers: { 'content-type': 'application/json', 'x-app-code': code }, body: JSON.stringify({ action, ...body }) })
+  } catch { throw Object.assign(new Error('Connessione assente'), { unsure: true }) }
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw Object.assign(new Error(json.error || `Errore ${res.status}`), { unsure: json.unsure ?? res.status >= 500, status: res.status })
+  return json
+}
+
+const EXITS = { 'stop-loss': 'sl', 'stop-loss-limit': 'sl', 'take-profit': 'tp', 'take-profit-limit': 'tp' }
+const alive = (o) => ['open', 'pending', 'in-progress'].includes(o.status)
+const exitsOf = (symbol) => Object.values(orders).filter((o) => o.market_index === MARKETS[symbol].id && EXITS[o.type] && alive(o))
+
+function build() {
+  if (settings.get().mode !== 'real') return
+  const positions = {}
+  for (const p of Object.values(raw)) {
+    const symbol = symbolOf(p.market_id), qty = Math.abs(+p.position)
+    if (!symbol || !(qty > 0)) continue
+    const side = +p.sign < 0 ? -1 : 1, entry = +p.avg_entry_price
+    const imf = +p.initial_margin_fraction // percentuale, es. "10.00" = 10x
+    const lev = Math.round((imf > 100 ? 10000 : 100) / imf) || 1
+    const mode = p.margin_mode === 1 ? 'isolated' : 'cross'
+    const margin = mode === 'isolated' && +p.allocated_margin > 0 ? +p.allocated_margin : (qty * entry) / lev
+    const pos = { symbol, side, qty, qtyText: String(p.position).replace('-', ''), entry, lev, mode, margin, liq: +p.liquidation_price || (mode === 'isolated' ? liquidation(symbol, { side, qty, entry, backing: margin }) : null), sl: null, tp: null, openedAt: meta.get().opened[symbol] || null }
+    for (const o of exitsOf(symbol)) {
+      if (o.is_ask !== (side === 1)) continue
+      const kind = EXITS[o.type]
+      pos[kind] = +o.trigger_price
+      pos[`${kind}Order`] = { id: o.order_id || String(o.order_index), base: +o.initial_base_amount || 0 }
+    }
+    positions[symbol] = pos
+  }
+  for (const s of Object.keys(meta.get().opened)) if (!positions[s] && Date.now() - meta.get().opened[s] > 15000) meta.set((m) => { const { [s]: _, ...opened } = m.opened; return { opened } })
+  account.set({ positions, balance })
+}
+function onMessage(m) {
+  if (acc == null) return
+  const [kind, id] = m.channel.split(/[:/]/)
+  if (Number(id) !== acc) return
+  if (kind === 'account_all_positions' && m.positions) {
+    raw = m.type.startsWith('subscribed') ? { ...m.positions } : { ...raw, ...m.positions }
+  } else if (kind === 'account_all_orders' && m.orders) {
+    if (m.type.startsWith('subscribed')) orders = {}
+    for (const list of Object.values(m.orders)) for (const o of list || []) orders[o.order_id || o.order_index] = o
+    for (const k in orders) if (!alive(orders[k])) delete orders[k]
+  } else if (kind === 'user_stats' && m.stats) balance = +m.stats.available_balance
+  else return
+  build()
+}
+ws.handlers.add(onMessage)
+
+export async function connectReal(code) {
+  const s = await api('status', {}, code)
+  disconnectReal()
+  acc = s.account
+  const auth = async () => {
+    const { token } = await api('status')
+    ws.unsubscribe(`account_all_orders/${acc}`)
+    ws.subscribe(`account_all_orders/${acc}`, token)
+  }
+  ws.subscribe(`account_all_positions/${acc}`)
+  ws.subscribe(`user_stats/${acc}`)
+  ws.subscribe(`account_all_orders/${acc}`, s.token)
+  timer = setInterval(() => auth().catch(() => {}), 45 * 60000) // il permesso di lettura dura un'ora
+  build()
+}
+export function disconnectReal() {
+  clearInterval(timer)
+  if (acc != null) for (const c of ['account_all_positions', 'user_stats', 'account_all_orders']) ws.unsubscribe(`${c}/${acc}`)
+  acc = null; raw = {}; orders = {}; balance = null
+}
+
+const until = (test, ms) => new Promise((res) => {
+  if (test()) return res(true)
+  const t = setTimeout(() => { off(); res(false) }, ms)
+  const off = account.sub(() => { if (test()) { clearTimeout(t); off(); res(true) } })
+})
+// "Accettato" non vuol dire eseguito: si aspetta di vederlo sul conto, altrimenti si chiede a Lighter il motivo.
+async function confirm(hashes, test, ms = 6000) {
+  if (await until(test, ms)) return
+  let reason = null
+  for (const hash of hashes || []) {
+    const t = await api('tx', { hash }).catch(() => null)
+    if (t?.reason || t?.status === 0) { reason = t.reason || 'operazione rifiutata'; break }
+  }
+  if (test()) return
+  throw new Error(reason ? `Lighter ha rifiutato: ${reason}` : 'Nessuna conferma da Lighter. Controlla su app.lighter.xyz prima di riprovare.')
+}
+const pos = (s) => account.get().positions[s]
+const same = (a, b) => (a == null || b == null ? a == b : Math.abs(a - b) < 1e-6)
+
+export const realBroker = {
+  warm: () => api('warm').catch(() => {}),
+  async open({ symbol, side, margin, lev, mode, sl, tp, slip }) {
+    const stale = exitsOf(symbol).map((o) => o.order_id || String(o.order_index)) // SL/TP rimasti da posizioni già chiuse
+    meta.set((m) => ({ opened: { ...m.opened, [symbol]: Date.now() } }))
+    const r = await api('open', { market: symbol, side, margin, lev, mode, sl, tp, slip, stale })
+    await confirm(r.hashes, () => !!pos(symbol))
+    if (sl != null && !(await until(() => pos(symbol)?.sl != null, 4000)))
+      toast('Attenzione: posizione aperta ma lo stop loss non risulta. Impostalo subito.', 'loss', 15000)
+    return { entry: pos(symbol)?.entry }
+  },
+  async close(p) {
+    const r = await api('close', { market: p.symbol, side: p.side, qty: p.qtyText })
+    await confirm(r.hashes, () => !pos(p.symbol))
+  },
+  async levels(p, ch) {
+    const changes = {}
+    for (const k of Object.keys(ch)) changes[k] = { price: ch[k], id: p[`${k}Order`]?.id, base: p[`${k}Order`]?.base }
+    const r = await api('levels', { market: p.symbol, side: p.side, changes })
+    await confirm(r.hashes, () => !pos(p.symbol) || Object.keys(ch).every((k) => same(pos(p.symbol)[k], ch[k])))
+  },
+}
