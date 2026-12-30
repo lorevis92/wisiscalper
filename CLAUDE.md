@@ -4,7 +4,8 @@
 - Stile WiSiVERSE (`src/styles.css`, chiaro e scuro): carta #FFFFFF, inchiostro #111111, rosso #E8352A, verde #00996A, oro #F4BA24. Permanent Marker per titoli e guadagno attuale, Barlow Condensed per testi e pulsanti, DM Mono per gli altri numeri. Bordi a mano (classe `sk`), nastro (`tape`), polaroid. Immagini in `public/art`.
 - Il saldo in testata è oro in Prova e rosso in Reale: devono restare ben diversi.
 - Le linee di posizione sui grafici non hanno scritte né numeri: i valori stanno nel riquadro in alto. Solo mentre si trascina SL o TP il valore compare accanto al dito.
-- PAREGGIO, STRETTO e LARGO (`src/ui/Stops.jsx`, conti in `stopAt`) spostano lo stop con un tocco, senza conferma.
+- Storico del Reale: `history` in `server/lighter.js` legge da Lighter, `src/lib/history.js` ricostruisce le operazioni. Un dato che manca è "—", mai stimato.
+- PAREGGIO, PAREGGIO+, STRETTO e LARGO (`src/ui/Stops.jsx`, conti in `stopAt`) spostano lo stop con un tocco, senza conferma.
 - OBD e POSITION valgono per tutti i timeframe.
 - Percorso da tenere velocissimo: LONG o SHORT, margine, CONFERMA. Ogni campo resta com'era l'ultima volta.
 - La chiave Lighter vive solo nelle variabili di Vercel: mai nel codice, nel browser o nei log.

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { MARKETS } from '../lib/config.js'
 import { paper, resetPaper } from '../lib/paper.js'
 import { api } from '../lib/real.js'
-import { fmt, usd } from '../lib/num.js'
+import { fmt } from '../lib/num.js'
+import { Ops, RealHistory, Sum } from './History.jsx'
 import { Num } from './Trade.jsx'
 import { settings, useStore } from '../lib/store.js'
 
@@ -27,8 +27,6 @@ export default function Menu({ onClose }) {
       onClose()
     } catch (e) { setState({ err: e.message }) }
   }
-  const total = history.reduce((a, h) => a + h.pnl, 0)
-  const wins = history.filter((h) => h.pnl > 0).length
 
   return (
     <div className="modal" onClick={(e) => e.target === e.currentTarget && onClose()}>
@@ -60,15 +58,13 @@ export default function Menu({ onClose }) {
           <button aria-pressed={theme === 'dark'} onClick={() => settings.set({ theme: 'dark' })}>Scuro</button>
         </div>
 
-        <h2>Conto di Prova</h2>
-        <div className="paper-sum"><b>{fmt(balance)} $</b><span>{history.length ? `${history.length} trade · ${wins} vinti · ${usd(total)}` : 'Nessun trade chiuso'}</span></div>
-        <ul className="hist">
-          {history.slice(0, 30).map((h) => <li key={h.at}>
-            <span><b>{h.symbol} {h.side === 1 ? 'long' : 'short'} {h.lev}x</b><small>{h.why} · {new Date(h.at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</small></span>
-            <span className="hx"><b className={h.pnl >= 0 ? 'g' : 'r'}>{usd(h.pnl)}</b><small>{fmt(h.entry, MARKETS[h.symbol].pd)} → {fmt(h.exit, MARKETS[h.symbol].pd)}</small></span>
-          </li>)}
-        </ul>
-        <button className="ghost sk" onClick={() => { if (sure) resetPaper(); setSure(!sure) }}>{sure ? 'Tocca ancora per azzerare' : 'Azzera la Prova'}</button>
+        {mode === 'real' ? <><h2>Operazioni in Reale</h2><RealHistory /></> : <>
+          <h2>Conto di Prova</h2>
+          <div className="paper-sum"><b>{fmt(balance)} $</b><Sum list={history} /></div>
+          {/* Le operazioni salvate prima avevano "why" al posto di "how". */}
+          <Ops list={history.map((h) => ({ ...h, how: h.how ?? ({ Chiusa: 'A mano', Liquidata: 'Liquidazione' }[h.why] || h.why) }))} />
+          <button className="ghost sk" onClick={() => { if (sure) resetPaper(); setSure(!sure) }}>{sure ? 'Tocca ancora per azzerare' : 'Azzera la Prova'}</button>
+        </>}
         <p className="credit">Grafici: <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a></p>
       </aside>
     </div>

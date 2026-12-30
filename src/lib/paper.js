@@ -15,7 +15,7 @@ export function syncPaper() {
   const { balance, positions } = paper.get()
   account.set({ positions, equity: balance, balance: balance - Object.values(positions).reduce((a, p) => a + p.margin, 0) })
 }
-function settle(symbol, price, why) {
+function settle(symbol, price, how, at = Date.now()) {
   const { [symbol]: p, ...rest } = paper.get().positions
   if (!p) return
   // In isolato non si può perdere più del margine.
@@ -23,10 +23,11 @@ function settle(symbol, price, why) {
   paper.set((s) => ({
     balance: Math.max(0, s.balance + pnl),
     positions: rest,
-    history: [{ symbol, side: p.side, lev: p.lev, margin: p.margin, entry: p.entry, exit: price, pnl, why, at: Date.now() }, ...s.history].slice(0, 100),
+    history: [{ symbol, side: p.side, lev: p.lev, margin: p.margin, qty: p.qty, entry: p.entry, exit: price, pnl, how, openedAt: p.openedAt, at }, ...s.history].slice(0, 100),
   }))
   syncPaper()
-  if (why === 'Liquidata') liquidated.set({ [`paper:${symbol}`]: { at: Date.now(), pnl } })
+  const why = { 'A mano': 'Chiusa', Liquidazione: 'Liquidata' }[how] || how
+  if (how === 'Liquidazione') liquidated.set({ [`paper:${symbol}`]: { at: Date.now(), pnl } })
   toast(`${why} · ${symbol} ${usd(pnl)}`, pnl >= 0 ? 'win' : 'loss', 6000)
 }
 
@@ -46,7 +47,7 @@ export const paperBroker = {
   },
   async close(p) {
     await wait()
-    settle(p.symbol, fillPrice(p.symbol, p.side === -1, p.qty), 'Chiusa')
+    settle(p.symbol, fillPrice(p.symbol, p.side === -1, p.qty), 'A mano')
   },
   async levels(p, ch) {
     paper.set((s) => (s.positions[p.symbol] ? { positions: { ...s.positions, [p.symbol]: { ...s.positions[p.symbol], ...ch } } } : {}))
@@ -60,7 +61,7 @@ function check() {
     const { mark } = px(p.symbol)
     if (!mark) continue
     const hit = (lvl, dir) => lvl != null && (mark - lvl) * p.side * dir >= 0
-    if (hit(p.liq, -1)) settle(p.symbol, p.liq, 'Liquidata')
+    if (hit(p.liq, -1)) settle(p.symbol, p.liq, 'Liquidazione')
     else if (hit(p.sl, -1)) settle(p.symbol, fillPrice(p.symbol, p.side === -1, p.qty), 'Stop loss')
     else if (hit(p.tp, 1)) settle(p.symbol, fillPrice(p.symbol, p.side === -1, p.qty), 'Take profit')
   }
@@ -72,9 +73,9 @@ function catchUp(symbol) {
   for (const c of minuteCandles(symbol)) {
     if (c.time * 1000 <= p.checked) continue
     const bad = p.side === 1 ? c.low : c.high, good = p.side === 1 ? c.high : c.low
-    if (p.sl != null && (bad - p.sl) * p.side <= 0) return settle(symbol, p.sl, 'Stop loss')
-    if (p.liq != null && (bad - p.liq) * p.side <= 0) return settle(symbol, p.liq, 'Liquidata')
-    if (p.tp != null && (good - p.tp) * p.side >= 0) return settle(symbol, p.tp, 'Take profit')
+    if (p.sl != null && (bad - p.sl) * p.side <= 0) return settle(symbol, p.sl, 'Stop loss', c.time * 1000)
+    if (p.liq != null && (bad - p.liq) * p.side <= 0) return settle(symbol, p.liq, 'Liquidazione', c.time * 1000)
+    if (p.tp != null && (good - p.tp) * p.side >= 0) return settle(symbol, p.tp, 'Take profit', c.time * 1000)
   }
   paper.set((s) => ({ positions: { ...s.positions, [symbol]: { ...s.positions[symbol], checked: Date.now() } } }))
 }

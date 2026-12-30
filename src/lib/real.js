@@ -1,6 +1,7 @@
 // Reale: gli ordini passano da /api/trade (la chiave resta su Vercel), posizioni e ordini arrivano in diretta da Lighter.
 import { MARKETS, symbolOf } from './config.js'
 import { liquidation } from './calc.js'
+import { buildHistory } from './history.js'
 import { account, liquidated, live, persisted, settings, toast } from './store.js'
 import { ws } from './ws.js'
 
@@ -15,6 +16,24 @@ export async function api(action, body = {}, code = settings.get().code) {
   const json = await res.json().catch(() => ({}))
   if (!res.ok) throw Object.assign(new Error(json.error || `Errore ${res.status}`), { unsure: json.unsure ?? res.status >= 500, status: res.status })
   return json
+}
+
+// Operazioni chiuse, lette da Lighter. older = aggiunge quelle precedenti a quelle già lette.
+let past = null
+export async function loadHistory(older) {
+  let p = older && past ? past : { fills: [], orders: [], funding: [], cursors: {}, fundingFailed: false }
+  const shown = (x) => buildHistory({ ...x, fundingFrom: x.fundingFailed ? null : x.cursors.funding === '' ? 0 : Math.min(...x.funding.map((f) => f.timestamp * 1000)) })
+    .filter((o) => !o.partial || x.cursors.fills === '') // aperta prima dei dati letti: si vede quando è completa
+  const had = p.account == null ? 0 : shown(p).length
+  for (let i = 0; i < 3; i++) {
+    const r = await api('history', { cursors: p.cursors })
+    const cursors = { ...r.cursors }
+    for (const k in p.cursors) cursors[k] ??= p.cursors[k]
+    p = { account: r.account, fills: [...p.fills, ...r.fills], orders: [...p.orders, ...r.orders], funding: [...p.funding, ...r.funding], cursors, fundingFailed: p.fundingFailed || r.fundingFailed }
+    if (cursors.fills === '' || shown(p).length >= had + 8) break
+  }
+  past = p
+  return { list: shown(p), more: p.cursors.fills !== '' }
 }
 
 const EXITS = { 'stop-loss': 'sl', 'stop-loss-limit': 'sl', 'take-profit': 'tp', 'take-profit-limit': 'tp' }

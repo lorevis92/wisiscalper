@@ -4,7 +4,8 @@ import { behind, levelError, pnlAt, stopAt } from '../lib/calc.js'
 import { usd } from '../lib/num.js'
 import { account, live, settings, toast, useStore } from '../lib/store.js'
 
-const KINDS = [['even', 'PAREGGIO'], ['tight', 'STRETTO'], ['wide', 'LARGO']]
+const KINDS = [['even', 'PAREGGIO'], ['plus', 'PAREGGIO+'], ['tight', 'STRETTO'], ['wide', 'LARGO']]
+const PLUS = 0.05 // % oltre l'entrata
 
 // Trailing a mano: un tocco sposta lo stop, senza conferma. Sotto ogni pulsante c'è quanto si incassa se scatta lì.
 export default function Stops({ pos }) {
@@ -13,7 +14,7 @@ export default function Stops({ pos }) {
   const busy = useStore(account, (a) => a.busy)
   const { stopTight, stopWide } = useStore(settings, (s) => s)
   const [sent, setSent] = useState(null)
-  const dist = { tight: stopTight, wide: stopWide }
+  const dist = { plus: PLUS, tight: stopTight, wide: stopWide }
 
   const move = async (kind) => {
     // Al tocco si rileggono posizione e prezzo: quelli sullo schermo possono avere qualche decimo di secondo.
@@ -21,6 +22,8 @@ export default function Stops({ pos }) {
     if (!p || account.get().busy) return
     const price = stopAt(p, kind, now, dist[kind])
     const err = price == null ? 'Aspetto i prezzi da Lighter…' : levelError('sl', p.side, price, now, p.liq)
+    if (kind === 'plus' && price != null && !((behind(p.side, now) - price) * p.side > 0))
+      return toast('Il prezzo non è ancora abbastanza avanti per PAREGGIO+: lo stop resta dov\'è', 'loss')
     if (err) return toast(err, 'loss')
     if (price === p.sl) return
     setSent(kind)
@@ -31,10 +34,12 @@ export default function Stops({ pos }) {
     <div className="stops" role="group" aria-label="Sposta lo stop">
       {KINDS.map(([kind, name]) => {
         const price = stopAt(pos, kind, px, dist[kind])
-        const off = !!busy || conn !== 'open' || !(behind(pos.side, px) > 0) || price == null || !!levelError('sl', pos.side, price, px, pos.liq)
+        const early = !!levelError('sl', pos.side, price, px, pos.liq)
+        // PAREGGIO+ si può toccare anche presto: avvisa e non tocca lo stop.
+        const off = !!busy || conn !== 'open' || !(behind(pos.side, px) > 0) || price == null || (early && kind !== 'plus')
         const money = price == null ? NaN : pnlAt(pos, price)
         return (
-          <button key={kind} disabled={off} onClick={() => move(kind)}>
+          <button key={kind} className={early ? 'early' : ''} disabled={off} onClick={() => move(kind)}>
             <span className="sk">{sent === kind ? 'SPOSTO…' : name}</span>
             <small className={money >= 0 ? 'g' : 'r'}>{usd(money, Math.abs(money) >= 1000 ? 0 : 2)}</small>
           </button>

@@ -61,9 +61,10 @@ async function call(promise) {
 }
 
 /* ---------- rete ---------- */
-async function http(path, form) {
+async function http(path, form, headers) {
   const res = await fetch(BASE + path, {
     signal: AbortSignal.timeout(8000),
+    headers,
     ...(form && { method: 'POST', body: new URLSearchParams(form) }),
   })
   const json = await res.json().catch(() => ({}))
@@ -246,6 +247,43 @@ export async function authToken() {
   await initSigner()
   const c = config()
   return (await call(G._createAuthToken(c.account, c.keyIndex))).token
+}
+
+// Una pagina di storico: 100 esecuzioni, più gli ordini (per sapere come si è chiusa) e il funding dello stesso periodo.
+// cursors: { fills, orders, funding }; assente = dall'inizio, '' = finito. Sola lettura.
+export async function history({ cursors = {} }) {
+  const c = config()
+  const authorization = await authToken()
+  const page = async (path, key, cursor) => {
+    const j = await http(`/api/v1/${path}&account_index=${c.account}&limit=100${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`, null, { authorization })
+    const rows = j[key] || []
+    return { rows, cursor: rows.length < 100 ? '' : j.next_cursor || '' }
+  }
+  const fills = cursors.fills === '' ? { rows: [], cursor: '' } : await page('trades?market_type=perp&sort_by=timestamp&sort_dir=desc', 'trades', cursors.fills)
+  const oldest = Math.min(...fills.rows.map((f) => f.timestamp))
+  const ms = (t) => (t > 1e14 ? t / 1000 : t > 1e11 ? t : t * 1000)
+  // Va indietro fino a coprire le esecuzioni, al massimo 4 pagine: 60 richieste al minuto in tutto.
+  const cover = async (path, key, cursor, time) => {
+    const rows = []
+    try {
+      for (let i = 0; i < 4 && cursor !== ''; i++) {
+        const p = await page(path, key, cursor)
+        rows.push(...p.rows); cursor = p.cursor
+        if (Math.min(...p.rows.map((x) => ms(time(x)))) <= oldest) break
+      }
+      return { rows, cursor }
+    } catch { return { rows, cursor, failed: true } } // quel dato resta "—", lo storico si vede lo stesso
+  }
+  const none = { rows: [], cursor: undefined }
+  const [orders, funding] = fills.rows.length ? await Promise.all([
+    cover('accountInactiveOrders?market_type=perp', 'orders', cursors.orders, (o) => o.updated_at || o.timestamp),
+    cover('positionFunding?side=all', 'position_fundings', cursors.funding, (x) => x.timestamp),
+  ]) : [none, none]
+  return {
+    account: c.account, fills: fills.rows, funding: funding.rows, fundingFailed: !!funding.failed,
+    orders: orders.rows.map((o) => ({ order_id: o.order_id, order_index: o.order_index, type: o.type })),
+    cursors: { fills: fills.cursor, orders: orders.cursor, funding: funding.cursor },
+  }
 }
 
 export async function txStatus(hash) {
