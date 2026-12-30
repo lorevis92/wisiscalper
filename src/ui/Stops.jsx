@@ -1,0 +1,45 @@
+import { useState } from 'react'
+import { setLevels } from '../lib/broker.js'
+import { behind, levelError, pnlAt, stopAt } from '../lib/calc.js'
+import { usd } from '../lib/num.js'
+import { account, live, settings, toast, useStore } from '../lib/store.js'
+
+const KINDS = [['even', 'PAREGGIO'], ['tight', 'STRETTO'], ['wide', 'LARGO']]
+
+// Trailing a mano: un tocco sposta lo stop, senza conferma. Sotto ogni pulsante c'è quanto si incassa se scatta lì.
+export default function Stops({ pos }) {
+  const px = useStore(live, (l) => l.px[pos.symbol]) || {}
+  const conn = useStore(live, (l) => l.conn)
+  const busy = useStore(account, (a) => a.busy)
+  const { stopTight, stopWide } = useStore(settings, (s) => s)
+  const [sent, setSent] = useState(null)
+  const dist = { tight: stopTight, wide: stopWide }
+
+  const move = async (kind) => {
+    // Al tocco si rileggono posizione e prezzo: quelli sullo schermo possono avere qualche decimo di secondo.
+    const p = account.get().positions[pos.symbol], now = live.get().px[pos.symbol] || {}
+    if (!p || account.get().busy) return
+    const price = stopAt(p, kind, now, dist[kind])
+    const err = price == null ? 'Aspetto i prezzi da Lighter…' : levelError('sl', p.side, price, now, p.liq)
+    if (err) return toast(err, 'loss')
+    if (price === p.sl) return
+    setSent(kind)
+    await setLevels(p, { sl: price })
+    setSent(null)
+  }
+  return (
+    <div className="stops" role="group" aria-label="Sposta lo stop">
+      {KINDS.map(([kind, name]) => {
+        const price = stopAt(pos, kind, px, dist[kind])
+        const off = !!busy || conn !== 'open' || !(behind(pos.side, px) > 0) || price == null || !!levelError('sl', pos.side, price, px, pos.liq)
+        const money = price == null ? NaN : pnlAt(pos, price)
+        return (
+          <button key={kind} disabled={off} onClick={() => move(kind)}>
+            <span className="sk">{sent === kind ? 'SPOSTO…' : name}</span>
+            <small className={money >= 0 ? 'g' : 'r'}>{usd(money, Math.abs(money) >= 1000 ? 0 : 2)}</small>
+          </button>
+        )
+      })}
+    </div>
+  )
+}

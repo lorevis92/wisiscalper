@@ -3,10 +3,11 @@ import { MARKETS } from '../lib/config.js'
 import { paper, resetPaper } from '../lib/paper.js'
 import { api } from '../lib/real.js'
 import { fmt, usd } from '../lib/num.js'
+import { Num } from './Trade.jsx'
 import { settings, useStore } from '../lib/store.js'
 
 export default function Menu({ onClose }) {
-  const { theme, mode } = useStore(settings, (s) => s)
+  const { theme, mode, stopTight, stopWide } = useStore(settings, (s) => s)
   const { balance, history } = useStore(paper, (s) => s)
   const [code, setCode] = useState(settings.get().code)
   const [ask, setAsk] = useState(false)
@@ -45,6 +46,13 @@ export default function Menu({ onClose }) {
           <button className="solid sk" disabled={!code || state.wait}>{state.wait ? 'Controllo…' : 'Passa a Reale'}</button>
           {state.err && <p className="err">{state.err}</p>}
         </form>}
+
+        <h2>Distanza dello stop</h2>
+        <div className="dist">
+          <span>Stretto</span><Num label="Distanza di Stretto" value={stopTight} decimals={2} suffix="%" onChange={(v) => v >= 0.01 && v <= 5 && settings.set({ stopTight: v })} />
+          <span>Largo</span><Num label="Distanza di Largo" value={stopWide} decimals={2} suffix="%" onChange={(v) => v >= 0.01 && v <= 5 && settings.set({ stopWide: v })} />
+        </div>
+        <p className="note">Quanto resta dietro il prezzo attuale, da 0,01% a 5%.</p>
 
         <h2>Tema</h2>
         <div className="seg wide sk">

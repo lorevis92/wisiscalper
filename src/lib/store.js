@@ -29,10 +29,18 @@ export const settings = persisted('wisiscalper_settings', {
   mode: 'paper', // 'paper' = Prova, 'real' = Reale
   symbol: 'BTC',
   tfs: ['1m', '3m', '5m', '15m'],
-  posOn: {}, // timeframe -> linee della posizione visibili
-  obdOn: {}, // timeframe -> zone OBD visibili
+  showPos: false, // linee della posizione, su tutti i grafici
+  showObd: false, // zone OBD, su tutti i grafici
+  stopTight: 0.05, // distanza % di STRETTO dal prezzo
+  stopWide: 0.15, // distanza % di LARGO dal prezzo
   code: '',
 })
+// Prima OBD e POSITION erano per timeframe: se uno era acceso, ora è acceso ovunque.
+{
+  const { posOn, obdOn } = settings.get()
+  const any = (o) => Object.values(o).some(Boolean)
+  if (posOn || obdOn) settings.set({ showPos: any(posOn || {}), showObd: any(obdOn || {}), posOn: undefined, obdOn: undefined })
+}
 export const ticket = persisted('wisiscalper_ticket', {
   margin: 1000,
   recent: [500, 1000, 2000],

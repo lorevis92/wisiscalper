@@ -1,25 +1,59 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { CandlestickSeries, createChart, LineSeries, LineStyle } from 'lightweight-charts'
 import { MARKETS, STOCH, TFS } from '../lib/config.js'
 import { candles, loadOlder, longCandles, onCandles } from '../lib/feed.js'
 import { stochRsi } from '../lib/indicators.js'
 import { obdPrimitive, orderBlocks } from '../lib/orderBlocks.js'
 import { setLevels } from '../lib/broker.js'
-import { levelError } from '../lib/calc.js'
-import { fmt, roundTo } from '../lib/num.js'
+import { levelError, pnlAt } from '../lib/calc.js'
+import { fmt, roundTo, usd } from '../lib/num.js'
 import { account, dragging, live, settings, toast, useStore } from '../lib/store.js'
+import Stops from './Stops.jsx'
 
 export default function Charts({ symbol, theme }) {
   const tfs = useStore(settings, (s) => s.tfs)
   const toggle = (id) => settings.set((s) => ({ tfs: s.tfs.includes(id) ? s.tfs.filter((x) => x !== id) : [...s.tfs, id] }))
+  const [full, setFull] = useState(null) // timeframe a tutto schermo
   const shown = TFS.filter((t) => tfs.includes(t.id))
   return <>
     <Strip symbol={symbol} tfs={tfs} toggle={toggle} />
     <div className="grid">
-      {shown.map((tf) => <Chart key={`${symbol}:${tf.id}:${theme}`} symbol={symbol} tf={tf} />)}
+      {shown.map((tf) => <Chart key={`${symbol}:${tf.id}:${theme}`} symbol={symbol} tf={tf} onFull={() => setFull(tf)} />)}
       {!shown.length && <p className="empty">Tocca un timeframe qui sopra per vedere il suo grafico.</p>}
     </div>
+    {full && <FullChart symbol={symbol} tf={full} onClose={() => setFull(null)} />}
   </>
+}
+
+// Un grafico a tutto schermo: zoom e scorrimento liberi, tre pulsanti dello stop in basso, vicino al pollice.
+function FullChart({ symbol, tf, onClose }) {
+  const pos = useStore(account, (a) => a.positions[symbol])
+  const px = useStore(live, (l) => l.px[symbol]) || {}
+  const now = pos ? pnlAt(pos, pos.side === 1 ? px.bid : px.ask) : NaN
+  // Il tasto Indietro del telefono chiude il grafico, come la X.
+  const back = () => history.back()
+  useEffect(() => {
+    history.pushState({ full: true }, '')
+    const esc = (e) => e.key === 'Escape' && back()
+    addEventListener('popstate', onClose)
+    addEventListener('keydown', esc)
+    document.body.style.overflow = 'hidden'
+    return () => { removeEventListener('popstate', onClose); removeEventListener('keydown', esc); document.body.style.overflow = '' }
+  }, [])
+  return createPortal(
+    <div className="full" role="dialog" aria-modal="true" aria-label={`Grafico ${symbol} ${tf.id}`}>
+      <header>
+        <h3>{symbol} {tf.id}</h3>
+        <Countdown sec={tf.sec} />
+        {pos
+          ? <div className="full-pnl"><b className={now >= 0 ? 'g' : 'r'}>{usd(now)}</b><small>allo stop {pos.sl == null ? '—' : usd(pnlAt(pos, pos.sl))}</small></div>
+          : <div className="full-pnl"><span>{fmt(px.last, MARKETS[symbol].pd)}</span></div>}
+        <button onClick={back} aria-label="Chiudi il grafico">✕</button>
+      </header>
+      <Chart symbol={symbol} tf={tf} full />
+      {pos && <Stops pos={pos} />}
+    </div>, document.body)
 }
 
 // Stoch RSI di tutti i timeframe a colpo d'occhio. Un tocco mostra o nasconde il grafico.
@@ -50,11 +84,11 @@ const local = (t) => new Date(t * 1000)
 const hhmm = (t) => local(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
 const ddmm = (t) => local(t).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })
 
-function Chart({ symbol, tf }) {
+function Chart({ symbol, tf, full, onFull }) {
   const box = useRef(null), api = useRef(null)
   const pos = useStore(account, (a) => a.positions[symbol])
-  const on = useStore(settings, (s) => !!s.posOn[tf.id])
-  const obd = useStore(settings, (s) => !!s.obdOn[tf.id])
+  const on = useStore(settings, (s) => s.showPos)
+  const obd = useStore(settings, (s) => s.showObd)
   const m = MARKETS[symbol]
 
   useEffect(() => {
@@ -67,8 +101,9 @@ function Chart({ symbol, tf }) {
       timeScale: { borderVisible: false, timeVisible: tf.sec < 86400, rightOffset: 6, barSpacing: 7, tickMarkFormatter: (t, type) => (type < 3 ? ddmm(t) : hhmm(t)) },
       localization: { locale: 'it-IT', timeFormatter: (t) => `${ddmm(t)} ${tf.sec < 86400 ? hhmm(t) : ''}` },
       crosshair: { mode: 0 },
-      handleScroll: { vertTouchDrag: false }, // il dito in verticale scorre la pagina
-      handleScale: { axisPressedMouseMove: { price: false } },
+      // Nella pagina il dito in verticale scorre la pagina; a tutto schermo muove il grafico e si può tirare anche la scala dei prezzi.
+      handleScroll: { vertTouchDrag: !!full },
+      handleScale: { axisPressedMouseMove: { time: true, price: !!full } },
     })
     const price = chart.addSeries(CandlestickSeries, {
       upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down, borderVisible: false,
@@ -93,13 +128,23 @@ function Chart({ symbol, tf }) {
     chart.panes()[1].setStretchFactor(1)
     api.current = { chart, price, levels: null }
 
+    // A tutto schermo si scorre anche nelle candele più vecchie, caricate man mano.
+    const source = () => (full ? longCandles(symbol, tf.id).list : candles(symbol, tf.id))
+    const reset = () => {
+      const n = source().length
+      for (const i of [0, 1]) chart.priceScale('right', i).applyOptions({ autoScale: true })
+      chart.timeScale().setVisibleLogicalRange({ from: n - (full ? 70 : 54), to: n + 6 })
+    }
+    api.current.reset = reset
+    if (full) chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < 20 && source().length < 5000) loadOlder(symbol, tf.base) })
+
     // Zone OBD: si ricalcolano solo quando cambia una candela chiusa, non a ogni prezzo.
     const zones = obdPrimitive(c)
     price.attachPrimitive(zones)
     let sig = ''
     const drawObd = () => {
-      const list = candles(symbol, tf.id)
-      if (!settings.get().obdOn[tf.id] || list.length < 2) { if (sig) { sig = ''; zones.set(null) } return }
+      const list = source()
+      if (!settings.get().showObd || list.length < 2) { if (sig) { sig = ''; zones.set(null) } return }
       const long = longCandles(symbol, tf.id)
       const b = long.list.at(-2)
       const now = [long.list.length, long.list[0].time, long.start, b.time, b.high, b.low, b.close, b.volume].join()
@@ -108,13 +153,13 @@ function Chart({ symbol, tf }) {
     }
     api.current.drawObd = drawObd
 
-    let first = true, lastTime = 0
-    const draw = (full) => {
-      const list = candles(symbol, tf.id)
+    let first = true, lastTime = 0, firstTime = 0
+    const draw = (all) => {
+      const list = source()
       if (!list.length) return
       const s = stochRsi(list)
       const point = (arr) => (c2, i) => (arr[i] == null ? { time: c2.time } : { time: c2.time, value: arr[i] })
-      if (full || list.at(-1).time !== lastTime) {
+      if (all || list.at(-1).time !== lastTime || list[0].time !== firstTime) {
         price.setData(list); k.setData(list.map(point(s.k))); d.setData(list.map(point(s.d)))
       } else {
         const i = list.length - 1
@@ -122,12 +167,12 @@ function Chart({ symbol, tf }) {
         if (s.k[i] != null) k.update({ time: list[i].time, value: s.k[i] })
         if (s.d[i] != null) d.update({ time: list[i].time, value: s.d[i] })
       }
-      lastTime = list.at(-1).time
-      if (first) { first = false; chart.timeScale().setVisibleLogicalRange({ from: list.length - 54, to: list.length + 6 }) }
+      lastTime = list.at(-1).time; firstTime = list[0].time
+      if (first) { first = false; reset() }
       drawObd()
     }
     draw(true)
-    const off = onCandles((s, base, reset) => { if (s === symbol && base === tf.base) draw(reset) })
+    const off = onCandles((s, base, all) => { if (s === symbol && base === tf.base) draw(all) })
     return () => { off(); api.current = null; chart.remove() }
   }, [])
 
@@ -142,19 +187,26 @@ function Chart({ symbol, tf }) {
   }, [visible, pos?.entry, pos?.sl, pos?.tp])
 
   return (
-    <article className="card sk">
-      <i className="tape" />
-      <div className="card-head"><h3>{tf.id}</h3><Countdown sec={tf.sec} /></div>
+    <article className={full ? 'full-body' : 'card sk'}>
+      {!full && <>
+        <i className="tape" />
+        <div className="card-head"><h3>{tf.id}</h3><Countdown sec={tf.sec} />
+          <button className="zoom" onClick={onFull} aria-label={`Apri il grafico ${tf.id} a tutto schermo`}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2H14V6.5 M14 2L9 7 M6.5 14H2V9.5 M2 14L7 9" /></svg>
+          </button>
+        </div>
+      </>}
       <div className="plot">
         <div ref={box} className="canvas" />
         {visible && <Overlay api={api} pos={pos} m={m} />}
         <div className="tools">
           <button aria-pressed={obd} aria-label="Order Block Detector: zone di supporto e resistenza"
-            onClick={() => settings.set((s) => ({ obdOn: { ...s.obdOn, [tf.id]: !obd } }))}>OBD</button>
+            onClick={() => settings.set({ showObd: !obd })}>OBD</button>
           <button aria-pressed={on} onClick={() => {
-            settings.set((s) => ({ posOn: { ...s.posOn, [tf.id]: !on } }))
+            settings.set({ showPos: !on })
             if (!on && !pos) toast(`Nessuna posizione aperta su ${symbol}: entrata, TP e SL compaiono quando ne apri una`)
           }}>POSITION</button>
+          {full && <button onClick={() => api.current?.reset()} aria-label="Rimetti a posto zoom e scala">AUTO</button>}
         </div>
       </div>
     </article>
@@ -170,11 +222,11 @@ function Countdown({ sec }) {
 }
 
 // Linee senza scritte: entrata tratteggiata, TP con la corona, SL con la X. Si trascinano dalla corona e dalla X;
-// quanto valgono si legge in alto e l'ordine cambia quando alzi il dito.
+// mentre trascini, accanto al dito c'è quanto valgono. L'ordine cambia quando alzi il dito.
 function Overlay({ api, pos, m }) {
   const els = useRef({})
   const drag = useRef(null)
-  const [ghost, setGhost] = useState(null) // {kind, price}
+  const [ghost, setGhost] = useState(null) // {kind, price, held}: held = il dito è ancora giù
 
   useEffect(() => {
     let id
@@ -228,7 +280,7 @@ function Overlay({ api, pos, m }) {
       const h = api.current.chart.panes()[0].getHeight()
       const c0 = Math.min(h, Math.max(0, api.current.price.priceToCoordinate(pos[kind])))
       drag.current = { kind, price: pos[kind], y0: e.clientY, c0 }
-      show({ kind, price: pos[kind] })
+      show({ kind, price: pos[kind], held: true })
     },
     onPointerMove: (e) => {
       const g = drag.current
@@ -237,7 +289,7 @@ function Overlay({ api, pos, m }) {
       const p = g.moved && api.current?.price.coordinateToPrice(g.c0 + e.clientY - g.y0)
       if (!(p > 0)) return
       g.price = roundTo(p, m.pd)
-      show({ kind, price: g.price })
+      show({ kind, price: g.price, held: true })
     },
     onPointerUp: async () => {
       const g = drag.current
@@ -246,6 +298,7 @@ function Overlay({ api, pos, m }) {
       if (!g.moved || g.price === pos[kind]) return end()
       const err = levelError(kind, pos.side, g.price, live.get().px[pos.symbol] || {}, pos.liq)
       if (err) { toast(err, 'loss'); return end() }
+      show({ kind, price: g.price, held: false })
       await setLevels(pos, { [kind]: g.price })
       end()
     },
@@ -254,6 +307,7 @@ function Overlay({ api, pos, m }) {
   const line = (kind) => {
     const v = ghost?.kind === kind ? ghost.price : pos[kind]
     if (v == null) return null
+    const money = pnlAt(pos, v)
     return (
       <div key={kind} ref={(el) => { els.current[kind] = el }} className={`lvl ${kind} ${ghost?.kind === kind ? 'moving' : ''}`}>
         {kind !== 'entry' && <>
@@ -263,6 +317,7 @@ function Overlay({ api, pos, m }) {
               ? <path className="crown" d="M-6 4 L-7 -4 L-2.5 0 L0 -6 L2.5 0 L7 -4 L6 4 Z" />
               : <path className="cross" d="M-4 -4 L4 4 M4 -4 L-4 4" />}</svg>
           </button>
+          {ghost?.kind === kind && ghost.held && <output className={`worth sk ${money >= 0 ? 'g' : 'r'}`}>{usd(money)}</output>}
         </>}
       </div>
     )

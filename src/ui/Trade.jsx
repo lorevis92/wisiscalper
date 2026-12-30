@@ -3,6 +3,7 @@ import { MARKETS } from '../lib/config.js'
 import { closePosition, openPosition, setLevels, warmUp } from '../lib/broker.js'
 import { levelError, levelFromPct, liquidation, pctFromLevel, pnlAt, qtyFor } from '../lib/calc.js'
 import { fmt, parseNum, pct, signed, toInput, usd } from '../lib/num.js'
+import Stops from './Stops.jsx'
 import { account, dragging, liqKey, liquidated, live, settings, ticket, toast, useStore } from '../lib/store.js'
 
 // Whiskey reagisce al trade.
@@ -81,6 +82,7 @@ function PositionBar({ pos, edit, onEdit }) {
         </div>
         <button className="thin sk" disabled={!!busy} onClick={() => closePosition(pos)}>{busy === 'close' ? 'CHIUDO…' : 'CHIUDI'}</button>
       </div>
+      <Stops pos={pos} />
     </section>
   )
 }
@@ -107,7 +109,7 @@ function LevelEditor({ kind, pos, onDone }) {
 
 /* ---------- campi ---------- */
 // Campo numerico: mentre scrivi mostra il tuo testo, altrimenti il valore attuale.
-function Num({ value, decimals, onChange, thousands, label, suffix, className = '' }) {
+export function Num({ value, decimals, onChange, thousands, label, suffix, className = '' }) {
   const [text, setText] = useState(null)
   const bad = text !== null && !(parseNum(text, { thousands }) >= 0)
   return (
