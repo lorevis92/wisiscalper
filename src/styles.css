@@ -235,7 +235,7 @@ main { padding: 0 14px calc(24px + env(safe-area-inset-bottom)); }
 @keyframes up { from { opacity: 0; transform: translateY(8px); } }
 
 @media (min-width: 860px) {
-  .strip, .tfs { max-width: 640px; margin-left: auto; margin-right: auto; } .grid { grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 20px; } .plot { height: 360px; } main { padding: 0 24px 32px; }
+  .strip, .tfs { max-width: 560px; margin-left: auto; margin-right: auto; } .grid { grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 20px; } .plot { height: 360px; } main { padding: 0 24px 32px; }
   .markets, .sides, .position, .editor { max-width: 560px; margin-left: auto; margin-right: auto; } .ticket { left: 50%; right: auto; width: 532px; margin-left: -266px; }
 }
 @media (max-width: 374px) { .name { font-size: 22px; } .level { grid-template-columns: 86px 48px minmax(0,1fr) 62px; gap: 5px; } .px { font-size: 21px; } .photo { width: 80px; } .photo img { height: 72px; } .ends { gap: 4px; } .ends b { font-size: 11.5px; } }
