@@ -1,15 +1,26 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MARKETS } from '../lib/config.js'
 import { closePosition, openPosition, setLevels, warmUp } from '../lib/broker.js'
 import { levelError, levelFromPct, liquidation, pctFromLevel, pnlAt, qtyFor } from '../lib/calc.js'
 import { fmt, parseNum, pct, signed, toInput, usd } from '../lib/num.js'
-import { account, live, settings, ticket, toast, useStore } from '../lib/store.js'
+import { account, dragging, liqKey, liquidated, live, settings, ticket, toast, useStore } from '../lib/store.js'
+
+// Whiskey reagisce al trade.
+const MOODS = { profit: 'godo', loss: 'aiuto', idle: 'che noia', liq: 'sbranato' }
+function Photo({ mood, small }) {
+  return <figure className={`photo ${mood} ${small ? 'small' : ''}`}>
+    <img src={`/art/mood-${mood}.jpg`} alt={small ? '' : `Whiskey: ${MOODS[mood]}`} />
+    <figcaption>{MOODS[mood]}</figcaption>
+  </figure>
+}
 
 export default function Trade({ symbol }) {
   const pos = useStore(account, (a) => a.positions[symbol])
   const [side, setSide] = useState(0)
   const [edit, setEdit] = useState(null)
-  useEffect(() => { if (pos) setSide(0); else setEdit(null) }, [!!pos])
+  const key = liqKey(symbol)
+  const lost = useStore(liquidated, (l) => l[key])
+  useEffect(() => { if (pos) { setSide(0); if (liquidated.get()[key]) liquidated.set({ [key]: null }) } else setEdit(null) }, [!!pos])
 
   if (pos) return <>
     <PositionBar pos={pos} edit={edit} onEdit={(k) => setEdit(edit === k ? null : k)} />
@@ -18,9 +29,20 @@ export default function Trade({ symbol }) {
   const pick = (s) => { setSide(side === s ? 0 : s); warmUp() }
   return <>
     <div className={`sides ${side ? 'picked' : ''}`}>
-      <button className={`side long ${side === 1 ? 'on' : ''}`} aria-expanded={side === 1} onClick={() => pick(1)}>LONG</button>
-      <button className={`side short ${side === -1 ? 'on' : ''}`} aria-expanded={side === -1} onClick={() => pick(-1)}>SHORT</button>
+      <button className={`side sk long ${side === 1 ? 'on' : ''}`} aria-expanded={side === 1} onClick={() => pick(1)}>LONG</button>
+      <Photo mood={lost ? 'liq' : 'idle'} small />
+      <button className={`side sk short ${side === -1 ? 'on' : ''}`} aria-expanded={side === -1} onClick={() => pick(-1)}>SHORT</button>
     </div>
+    {lost && !side && <section className="position sk" aria-label="Liquidato">
+      <i className="tape" />
+      <Photo mood="liq" />
+      <div className="info">
+        <div className="pos-tag">{symbol}</div>
+        <div className="pos-pnl r">Liquidato</div>
+        {lost.pnl != null && <p className="lost r">{usd(lost.pnl)}</p>}
+        <button className="thin sk" onClick={() => liquidated.set({ [key]: null })}>HO CAPITO</button>
+      </div>
+    </section>}
     {side !== 0 && <>
       <div className="veil" onClick={() => setSide(0)} />
       <Ticket symbol={symbol} side={side} onDone={() => setSide(0)} />
@@ -35,38 +57,29 @@ function PositionBar({ pos, edit, onEdit }) {
   const exit = pos.side === 1 ? px.bid : px.ask
   const now = pnlAt(pos, exit)
   const m = MARKETS[pos.symbol]
-  const at = (v) => (v == null ? null : pnlAt(pos, v))
-  // Binario: a sinistra lo stop, a destra il take profit. Se manca uno dei due non c'è scala.
-  const lo = pos.sl, hi = pos.tp
-  const spot = (v) => Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100))
-  const track = lo != null && hi != null && Number.isFinite(exit)
-  const cls = now >= 0 ? 'g' : 'r'
+  const drag = useStore(dragging, (d) => d)
+  // Mentre trascini sul grafico, qui si vede già il valore nuovo.
+  const level = (k) => (drag.symbol === pos.symbol && drag.kind === k ? drag.price : pos[k])
+  const sl = level('sl'), tp = level('tp')
+  const short = (v) => usd(v, Math.abs(v) >= 1000 ? 0 : 2)
+  const money = usd(now)
   return (
-    <section className="position" aria-label="Posizione aperta">
-      <div className="pos-main">
-        <div>
-          <div className="pos-tag"><b className={pos.side === 1 ? 'g' : 'r'}>{pos.side === 1 ? 'LONG' : 'SHORT'}<span className="lev-tag">{pos.lev}x</span></b><span>{fmt(pos.qty * pos.entry, 0)} $ da {fmt(pos.entry, m.pd)}</span></div>
-          <div className={`pos-pnl ${cls}`}>{usd(now)}<small>{pct((now / pos.margin) * 100)}</small></div>
+    <section className="position sk" aria-label="Posizione aperta">
+      <i className="tape" />
+      <Photo mood={!Number.isFinite(now) ? 'idle' : now >= 0 ? 'profit' : 'loss'} />
+      <div className="info">
+        <div className="pos-tag">{pos.side === 1 ? 'LONG' : 'SHORT'} {pos.lev}x, {pos.symbol}<small className={now >= 0 ? 'g' : 'r'}>{pct((now / pos.margin) * 100)}</small></div>
+        <div className={`pos-pnl ${now >= 0 ? 'g' : 'r'} ${money.length > 10 ? 'long-n' : ''}`}>{money}</div>
+        <div className="ends">
+          <button className={edit === 'sl' ? 'on' : ''} onClick={() => onEdit('sl')}>
+            <span>allo stop</span>{sl == null ? <b className="r">metti</b> : <b className={pnlAt(pos, sl) >= 0 ? 'g' : 'r'}>{short(pnlAt(pos, sl))}</b>}
+          </button>
+          <button className={edit === 'tp' ? 'on' : ''} onClick={() => onEdit('tp')}>
+            <span>al target</span>{tp == null ? <b>metti</b> : <b className={pnlAt(pos, tp) >= 0 ? 'g' : 'r'}>{short(pnlAt(pos, tp))}</b>}
+          </button>
+          <div><span>liquidazione</span><b>{pos.liq ? fmt(pos.liq, m.pd) : '—'}</b></div>
         </div>
-        <button className="close" disabled={!!busy} onClick={() => closePosition(pos)}>{busy === 'close' ? 'Chiudo…' : 'CHIUDI'}</button>
-      </div>
-      {track && <div className="track" aria-hidden="true">
-        <i className={`fill ${cls}`} style={{ left: `${Math.min(spot(pos.entry), spot(exit))}%`, width: `${Math.abs(spot(exit) - spot(pos.entry))}%` }} />
-        <i className="tick" style={{ left: `${spot(pos.entry)}%` }} />
-        <i className={`now ${cls}`} style={{ left: `${spot(exit)}%` }} />
-      </div>}
-      <div className="ends">
-        <button className={edit === 'sl' ? 'on' : ''} onClick={() => onEdit('sl')}>
-          <span>Stop loss</span>
-          {pos.sl == null ? <b className="r">Senza stop</b> : <b className={at(pos.sl) >= 0 ? 'g' : 'r'}>{usd(at(pos.sl))}</b>}
-          <small>{pos.sl == null ? 'tocca per metterlo' : fmt(pos.sl, m.pd)}</small>
-        </button>
-        <div><span>Liquidazione</span><b>{pos.liq ? fmt(pos.liq, m.pd) : '—'}</b><small>{pos.mode === 'cross' ? 'incrociato' : 'isolato'}</small></div>
-        <button className={`end ${edit === 'tp' ? 'on' : ''}`} onClick={() => onEdit('tp')}>
-          <span>Take profit</span>
-          {pos.tp == null ? <b>Nessuno</b> : <b className="g">{usd(at(pos.tp))}</b>}
-          <small>{pos.tp == null ? 'tocca per metterlo' : fmt(pos.tp, m.pd)}</small>
-        </button>
+        <button className="thin sk" disabled={!!busy} onClick={() => closePosition(pos)}>{busy === 'close' ? 'CHIUDO…' : 'CHIUDI'}</button>
       </div>
     </section>
   )
@@ -81,12 +94,12 @@ function LevelEditor({ kind, pos, onDone }) {
   const name = kind === 'sl' ? 'Stop loss' : 'Take profit'
   const err = levelError(kind, pos.side, price, px, pos.liq)
   return (
-    <div className="editor">
+    <div className="editor sk">
       <LevelRow kind={kind} label={name} symbol={pos.symbol} side={pos.side} base={pos.entry} unit={unit} setUnit={setUnit} price={price} setPrice={setPrice} money={pnlAt(pos, price)} />
       {err && <p className="err">{err}</p>}
       <div className="row2">
-        {pos[kind] != null && <button className="ghost" disabled={!!busy} onClick={async () => (await setLevels(pos, { [kind]: null })) && onDone()}>Togli</button>}
-        <button className="solid" disabled={!!err || !!busy} onClick={async () => (await setLevels(pos, { [kind]: price })) && onDone()}>{busy === 'levels' ? 'Invio…' : 'Imposta'}</button>
+        {pos[kind] != null && <button className="ghost sk" disabled={!!busy} onClick={async () => (await setLevels(pos, { [kind]: null })) && onDone()}>Togli</button>}
+        <button className="solid sk" disabled={!!err || !!busy} onClick={async () => (await setLevels(pos, { [kind]: price })) && onDone()}>{busy === 'levels' ? 'Invio…' : 'Imposta'}</button>
       </div>
     </div>
   )
@@ -121,7 +134,7 @@ function LevelRow({ kind, label, symbol, side, base, unit, setUnit, price, setPr
         ? <button className="lv-name" role="switch" aria-checked={on} onClick={onToggle}><i className="sw" />{label}</button>
         : <span className="lv-name">{label}</span>}
       {on && <>
-        <div className="seg">
+        <div className="seg sk">
           <button aria-pressed={unit === 'pct'} onClick={() => setUnit('pct')}>%</button>
           <button aria-pressed={unit === 'price'} onClick={() => setUnit('price')}>$</button>
         </div>
@@ -143,6 +156,14 @@ function Ticket({ symbol, side, onDone }) {
   const { balance, busy } = useStore(account, (a) => a)
   const mode = useStore(settings, (s) => s.mode)
   const [more, setMore] = useState(false)
+  // Alto quanto lo spazio che resta sotto i pulsanti: CONFERMA si vede sempre.
+  const box = useRef(null)
+  useLayoutEffect(() => {
+    const fit = () => box.current?.style.setProperty('--y', `${box.current.parentElement.getBoundingClientRect().bottom}px`)
+    fit()
+    addEventListener('scroll', fit, { passive: true })
+    return () => removeEventListener('scroll', fit)
+  }, [])
   // Il prezzo scritto a mano resta fermo; quello ricavato dalla % segue il mercato.
   const [fixed, setFixed] = useState({ sl: null, tp: null })
 
@@ -185,40 +206,32 @@ function Ticket({ symbol, side, onDone }) {
   const chips = [...new Set(t.recent)].sort((a, b) => a - b)
 
   return (
-    <section className={`ticket ${side === 1 ? 'is-long' : 'is-short'}`} aria-label={side === 1 ? 'Apri long' : 'Apri short'}>
-      <div className="field">
-        <div className="f-head"><span>Margine</span><span className="muted">Liberi {fmt(balance, 0)} $</span></div>
-        <div className="f-row">
-          <Num className="big" label="Margine in dollari" value={t.margin} decimals={2} thousands suffix="$" onChange={(v) => setMargin(v)} />
-          <div className="chips">{chips.map((c) => <button key={c} aria-pressed={c === t.margin} onClick={() => setMargin(c)}>{fmt(c, 0)}</button>)}</div>
-        </div>
+    <section ref={box} className={`ticket sk ${side === 1 ? 'is-long' : 'is-short'}`} aria-label={side === 1 ? 'Apri long' : 'Apri short'}>
+      <i className="tape" />
+      <h2><span className={side === 1 ? 'g' : 'r'}>{side === 1 ? 'LONG' : 'SHORT'}</span><button onClick={onDone} aria-label="Chiudi">✕</button></h2>
+      <div className="line">
+        <span>Leva</span><output className="lev">{t.lev}x</output>
+        <input type="range" aria-label="Leva" min="1" max={m.maxLev} value={t.lev} style={{ '--p': `${((t.lev - 1) / (m.maxLev - 1)) * 100}%` }} onChange={(e) => ticket.set({ lev: Number(e.target.value) })} />
+        <div className="pills">{LEVS.map((l) => <button key={l} aria-pressed={l === t.lev} onClick={() => ticket.set({ lev: l })}>{l}x</button>)}</div>
       </div>
-      <div className="field">
-        <div className="f-head"><span>Leva</span><span className="muted">Posizione <b>{fmt(size, 0)} $</b></span></div>
-        <div className="f-row">
-          <output className="lev">{t.lev}x</output>
-          <input type="range" aria-label="Leva" min="1" max={m.maxLev} value={t.lev} style={{ '--p': `${((t.lev - 1) / (m.maxLev - 1)) * 100}%` }} onChange={(e) => ticket.set({ lev: Number(e.target.value) })} />
-          <div className="chips tight">{LEVS.map((l) => <button key={l} aria-pressed={l === t.lev} onClick={() => ticket.set({ lev: l })}>{l}</button>)}</div>
-        </div>
+      <div className="line">
+        <span>Margine</span>
+        <div className="pills recent">{chips.map((c) => <button key={c} aria-pressed={c === t.margin} onClick={() => setMargin(c)}>{fmt(c, 0)}</button>)}</div>
+        <Num className="big" label="Margine in dollari" value={t.margin} decimals={2} thousands suffix="$" onChange={(v) => setMargin(v)} />
       </div>
-      <div className="field levels">
-        <LevelRow label="Stop loss" {...level('sl')} />
-        <LevelRow label="Take profit" {...level('tp')} />
-      </div>
-      <dl className="sum">
-        <div><dt>Entrata</dt><dd>{fmt(ref, m.pd)}</dd></div>
-        <div><dt>Liquidazione</dt><dd>{liq ? fmt(liq, m.pd) : '—'}</dd></div>
-        <div><dt>Quantità</dt><dd>{fmt(qty, m.sd)}</dd></div>
-      </dl>
-      <button className="more" aria-expanded={more} onClick={() => setMore(!more)}>Altro: {t.marginMode === 'cross' ? 'incrociato' : 'isolato'}, slippage {fmt(t.slip, 2)}% <span>{more ? '▲' : '▼'}</span></button>
+      <LevelRow label="Stop loss" {...level('sl')} />
+      <LevelRow label="Take profit" {...level('tp')} />
+      <div className="line slim"><span>Liquidazione</span><b>{liq ? fmt(liq, m.pd) : '—'}</b></div>
+      <button className="more" aria-expanded={more} onClick={() => setMore(!more)}>Posizione {fmt(size, 0)} $, liberi {fmt(balance, 0)} $, {t.marginMode === 'cross' ? 'incrociato' : 'isolato'} <span>{more ? '▲' : '▼'}</span></button>
       {more && <div className="extra">
-        <div className="seg wide">
+        <p>Entrata <b>{fmt(ref, m.pd)}</b></p><p>Quantità <b>{fmt(qty, m.sd)}</b></p>
+        <div className="seg wide sk">
           <button aria-pressed={t.marginMode === 'isolated'} onClick={() => ticket.set({ marginMode: 'isolated' })}>Isolato</button>
           <button aria-pressed={t.marginMode === 'cross'} onClick={() => ticket.set({ marginMode: 'cross' })}>Incrociato</button>
         </div>
         <label className="slip">Slippage massimo<Num label="Slippage massimo" value={t.slip} decimals={2} suffix="%" onChange={(v) => v > 0 && v <= 2 && ticket.set({ slip: v })} /></label>
       </div>}
-      <button className="confirm" disabled={!!err || !!busy} onClick={confirm}>
+      <button className="confirm sk" disabled={!!err || !!busy} onClick={confirm}>
         <b>{busy === 'open' ? 'Invio…' : err || `CONFERMA ${side === 1 ? 'LONG' : 'SHORT'}`}</b>
         {!err && !busy && <small>{mode === 'real' ? 'Soldi veri' : 'Prova'} · {sl != null ? `rischi ${signed(at(sl))} $` : 'senza stop loss'}{tp != null && ` · punti a ${signed(at(tp))} $`}</small>}
       </button>

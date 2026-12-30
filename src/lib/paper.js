@@ -2,7 +2,7 @@
 import { MARKETS, PAPER_DELAY_MS, PAPER_START } from './config.js'
 import { liquidation, pnlAt, qtyFor } from './calc.js'
 import { minuteCandles, onCandles, sweep } from './feed.js'
-import { account, live, persisted, settings, toast } from './store.js'
+import { account, liquidated, live, persisted, settings, toast } from './store.js'
 import { fmt, usd } from './num.js'
 
 export const paper = persisted('wisiscalper_paper', { balance: PAPER_START, positions: {}, history: [] })
@@ -13,7 +13,7 @@ const fillPrice = (s, isBuy, qty) => sweep(s, isBuy, qty) ?? (isBuy ? px(s).ask 
 export function syncPaper() {
   if (settings.get().mode !== 'paper') return
   const { balance, positions } = paper.get()
-  account.set({ positions, balance: balance - Object.values(positions).reduce((a, p) => a + p.margin, 0) })
+  account.set({ positions, equity: balance, balance: balance - Object.values(positions).reduce((a, p) => a + p.margin, 0) })
 }
 function settle(symbol, price, why) {
   const { [symbol]: p, ...rest } = paper.get().positions
@@ -26,6 +26,7 @@ function settle(symbol, price, why) {
     history: [{ symbol, side: p.side, lev: p.lev, margin: p.margin, entry: p.entry, exit: price, pnl, why, at: Date.now() }, ...s.history].slice(0, 100),
   }))
   syncPaper()
+  if (why === 'Liquidata') liquidated.set({ [`paper:${symbol}`]: { at: Date.now(), pnl } })
   toast(`${why} · ${symbol} ${usd(pnl)}`, pnl >= 0 ? 'win' : 'loss', 6000)
 }
 
@@ -89,5 +90,6 @@ export function startPaper() {
 }
 export function resetPaper() {
   paper.set({ balance: PAPER_START, positions: {}, history: [] })
+  liquidated.set({ 'paper:BTC': null, 'paper:ETH': null })
   syncPaper()
 }

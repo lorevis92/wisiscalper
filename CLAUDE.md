@@ -1,7 +1,9 @@
 # WisiScalper: regole del progetto
 
 - App personale di Lorenzo per scalping su BTC ed ETH su Lighter. Testi in italiano, numeri all'italiana. Telefono prima di tutto (390 px).
-- Colori: bg #FFFFFF, surface #F8F8F8, border #E8E8E8, text #111111, secondario #666666, rosso #E8352A, verde #00996A. Font: Syne per testi e pulsanti, DM Mono per tutti i numeri. Raggi 3-6 px. Il tema scuro è in `src/styles.css`.
+- Stile WiSiVERSE (`src/styles.css`, chiaro e scuro): carta #FFFFFF, inchiostro #111111, rosso #E8352A, verde #00996A, oro #F4BA24. Permanent Marker per titoli e guadagno attuale, Barlow Condensed per testi e pulsanti, DM Mono per gli altri numeri. Bordi a mano (classe `sk`), nastro (`tape`), polaroid. Immagini in `public/art`.
+- Il saldo in testata è oro in Prova e rosso in Reale: devono restare ben diversi.
+- Le linee di posizione sui grafici non hanno scritte né numeri: i valori stanno nel riquadro in alto.
 - Percorso da tenere velocissimo: LONG o SHORT, margine, CONFERMA. Ogni campo resta com'era l'ultima volta.
 - La chiave Lighter vive solo nelle variabili di Vercel: mai nel codice, nel browser o nei log.
 - Un ordine non va mai rimandato in automatico se la risposta è incerta: potrebbe essere già partito.

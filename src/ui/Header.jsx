@@ -1,51 +1,44 @@
-import { useState } from 'react'
 import { MARKETS, SYMBOLS } from '../lib/config.js'
 import { fmt, pct, usd } from '../lib/num.js'
 import { pnlAt } from '../lib/calc.js'
 import { account, live, settings, useStore } from '../lib/store.js'
 
-export function Logo() {
-  const [missing, setMissing] = useState(false)
-  return (
-    <span className="logo">
-      {missing ? <b>WISI</b> : <img src="/logo/wisi-logo.png" alt="WISI" onError={() => setMissing(true)} />}
-      <b className="red">SCALPER</b>
-    </span>
-  )
-}
-
 export default function Header({ onMenu }) {
   const mode = useStore(settings, (s) => s.mode)
   const conn = useStore(live, (s) => s.conn)
-  const symbol = useStore(settings, (s) => s.symbol)
+  const money = useStore(account, (a) => a.equity ?? a.balance)
+  const on = conn === 'open'
   return (
-    <header>
-      <div className="bar">
-        <button className="burger" onClick={onMenu} aria-label="Menu">☰</button>
-        <Logo />
-        <button className={`mode ${mode}`} onClick={onMenu}>
-          <i className={conn === 'open' ? 'dot on' : 'dot'} aria-label={conn === 'open' ? 'In diretta' : 'Connessione in corso'} />
-          {mode === 'real' ? 'REALE' : 'PROVA'}
-        </button>
-      </div>
-      <div className="markets" role="tablist">
-        {SYMBOLS.map((s) => <Market key={s} s={s} active={s === symbol} />)}
-      </div>
+    <header className="head">
+      <div className="tex" />
+      <img className="logo" src="/art/whiskey-scalper.png" alt="" />
+      <h1 className="name">WisiScalper</h1>
+      <button className="burger sk" onClick={onMenu} aria-label="Menu">☰</button>
+      <button className={`mode sk ${mode}`} onClick={onMenu}>
+        <i className={on ? 'dot on' : 'dot'} aria-label={on ? 'In diretta' : 'Connessione in corso'} />
+        {mode === 'real' ? 'REALE' : 'PROVA'} {fmt(money)} $
+      </button>
     </header>
   )
 }
 
-function Market({ s, active }) {
-  const px = useStore(live, (l) => l.px[s])
-  const pos = useStore(account, (a) => a.positions[s])
-  const out = pos && px && pnlAt(pos, pos.side === 1 ? px.bid : px.ask)
+export function Markets() {
+  const symbol = useStore(settings, (s) => s.symbol)
+  const other = SYMBOLS.find((s) => s !== symbol)
+  const px = useStore(live, (l) => l.px[symbol])
+  const opx = useStore(live, (l) => l.px[other])
+  const pos = useStore(account, (a) => a.positions[other])
+  const out = pos && opx && pnlAt(pos, pos.side === 1 ? opx.bid : opx.ask)
   return (
-    <button role="tab" aria-selected={active} className={`market ${active ? 'active' : ''}`} onClick={() => settings.set({ symbol: s })}>
-      <span className="sym">{s}</span>
-      <span className="px">{fmt(px?.last, MARKETS[s].pd)}</span>
-      {pos && !active
-        ? <span className={`chg ${out >= 0 ? 'g' : 'r'}`}>{usd(out)}</span>
-        : <span className={`chg ${px?.change >= 0 ? 'g' : 'r'}`}>{pct(px?.change)}</span>}
-    </button>
+    <div className="markets">
+      <div role="tablist">
+        {SYMBOLS.map((s) => <button key={s} role="tab" aria-selected={s === symbol} onClick={() => settings.set({ symbol: s })}><b>{s}</b></button>)}
+      </div>
+      {/* Con una posizione sull'altra coin si vede quanto sta facendo, altrimenti la variazione del giorno. */}
+      {out != null
+        ? <small className={out >= 0 ? 'g' : 'r'}>{other} {usd(out)}</small>
+        : <small className={px?.change >= 0 ? 'g' : 'r'}>{pct(px?.change)}</small>}
+      <span className="px">{fmt(px?.last, MARKETS[symbol].pd)}</span>
+    </div>
   )
 }

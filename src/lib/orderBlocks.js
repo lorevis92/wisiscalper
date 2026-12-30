@@ -66,13 +66,9 @@ export function obdPrimitive(colors) {
         const top = Math.round(y1 * vr), h = Math.max(1, Math.round((y2 - y1) * vr))
         if (w <= 0) continue
         const color = z.side === 'support' ? colors.up : colors.down
-        ctx.fillStyle = `${color}29`
+        ctx.fillStyle = `${color}24`
         ctx.fillRect(left, top, w, h)
-        ctx.fillStyle = `${color}59`
-        ctx.fillRect(left, top, w, py)
-        ctx.fillRect(left, top + h - py, w, py)
-        ctx.fillRect(left, top, px, h)
-        ctx.fillStyle = `${colors.muted}8C`
+        ctx.fillStyle = `${colors.muted}66`
         ctx.fillRect(left, Math.round(ym * vr), w, py)
       }
     })

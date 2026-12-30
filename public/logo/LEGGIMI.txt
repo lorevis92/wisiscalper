@@ -1,6 +1,1 @@
-Metti qui il logo WISI con questo nome esatto (tutto minuscolo):
-
-  wisi-logo.png
-
-PNG con sfondo trasparente, solo la scritta/logo WISI: "SCALPER" in rosso lo aggiunge l'app.
-Con il tema scuro il logo viene mostrato in bianco. Finché il file manca compare la scritta WISI.
+wisi-logo.png è il logo WISI, tenuto da parte: la testata ora usa public/art/whiskey-scalper.png.

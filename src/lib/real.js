@@ -1,11 +1,11 @@
 // Reale: gli ordini passano da /api/trade (la chiave resta su Vercel), posizioni e ordini arrivano in diretta da Lighter.
 import { MARKETS, symbolOf } from './config.js'
 import { liquidation } from './calc.js'
-import { account, persisted, settings, toast } from './store.js'
+import { account, liquidated, live, persisted, settings, toast } from './store.js'
 import { ws } from './ws.js'
 
 const meta = persisted('wisiscalper_real', { opened: {} }) // quando è stata aperta ogni posizione, per il segno sul grafico
-let acc = null, raw = {}, orders = {}, timer = null, balance = null
+let acc = null, raw = {}, orders = {}, timer = null, balance = null, equity = null
 
 export async function api(action, body = {}, code = settings.get().code) {
   let res
@@ -42,8 +42,22 @@ function build() {
     positions[symbol] = pos
   }
   for (const s of Object.keys(meta.get().opened)) if (!positions[s] && Date.now() - meta.get().opened[s] > 15000) meta.set((m) => { const { [s]: _, ...opened } = m.opened; return { opened } })
-  account.set({ positions, balance })
+  for (const s of Object.keys(account.get().positions)) if (!positions[s] && Date.now() - (atLiq[s] || 0) < 60000 && account.get().busy !== 'close') {
+    delete atLiq[s]
+    liquidated.set({ [`real:${s}`]: { at: Date.now(), pnl: null } })
+    toast(`Liquidata · ${s}`, 'loss', 9000)
+  }
+  account.set({ positions, balance, equity })
 }
+// Lighter non dice perché una posizione sparisce: se poco prima il mark price era alla liquidazione, è stata liquidata.
+const atLiq = {} // symbol -> ultima volta che il mark price era lì
+live.sub(() => {
+  if (acc == null) return
+  for (const p of Object.values(account.get().positions)) {
+    const mark = live.get().px[p.symbol]?.mark
+    if (p.liq && mark && (mark - p.liq) * p.side <= p.liq * 0.0003) atLiq[p.symbol] = Date.now()
+  }
+})
 function onMessage(m) {
   if (acc == null) return
   const [kind, id] = m.channel.split(/[:/]/)
@@ -54,7 +68,7 @@ function onMessage(m) {
     if (m.type.startsWith('subscribed')) orders = {}
     for (const list of Object.values(m.orders)) for (const o of list || []) orders[o.order_id || o.order_index] = o
     for (const k in orders) if (!alive(orders[k])) delete orders[k]
-  } else if (kind === 'user_stats' && m.stats) balance = +m.stats.available_balance
+  } else if (kind === 'user_stats' && m.stats) { balance = +m.stats.available_balance; equity = +m.stats.portfolio_value || null }
   else return
   build()
 }
@@ -78,7 +92,7 @@ export async function connectReal(code) {
 export function disconnectReal() {
   clearInterval(timer)
   if (acc != null) for (const c of ['account_all_positions', 'user_stats', 'account_all_orders']) ws.unsubscribe(`${c}/${acc}`)
-  acc = null; raw = {}; orders = {}; balance = null
+  acc = null; raw = {}; orders = {}; balance = null; equity = null
 }
 
 const until = (test, ms) => new Promise((res) => {

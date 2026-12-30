@@ -7,8 +7,8 @@ Scalping su BTC ed ETH con Lighter: grafici con Stoch RSI su più timeframe, ord
 
 React + Vite, funzioni su Vercel, nessun database: le preferenze restano nel browser.
 
-## Logo
-`public/logo/wisi-logo.png` (PNG trasparente, solo WISI). Finché manca compare la scritta.
+## Immagini
+`public/art/`: logo in testata, foto di Whiskey (`mood-*.jpg`) e sfondi della testata (`tex-sky` chiaro, `tex-swirl` scuro).
 
 ## Variabili su Vercel (servono solo per Reale)
 | Nome | Cosa mettere |

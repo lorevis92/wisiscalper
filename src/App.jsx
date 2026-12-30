@@ -3,7 +3,7 @@ import { startFeed, watch } from './lib/feed.js'
 import { startPaper, syncPaper } from './lib/paper.js'
 import { connectReal, disconnectReal } from './lib/real.js'
 import { account, settings, toast, toasts, useStore } from './lib/store.js'
-import Header from './ui/Header.jsx'
+import Header, { Markets } from './ui/Header.jsx'
 import Trade from './ui/Trade.jsx'
 import Charts from './ui/Charts.jsx'
 import Menu from './ui/Menu.jsx'
@@ -21,7 +21,7 @@ export default function App() {
   }, [symbol])
 
   useEffect(() => {
-    account.set({ positions: {}, balance: null })
+    account.set({ positions: {}, balance: null, equity: null })
     if (mode === 'paper') { disconnectReal(); syncPaper(); return }
     connectReal().catch((e) => {
       settings.set({ mode: 'paper' })
@@ -37,8 +37,9 @@ export default function App() {
 
   return (
     <>
+      <Header onMenu={() => setMenu(true)} />
       <div className="top">
-        <Header onMenu={() => setMenu(true)} />
+        <Markets />
         <Trade key={`${symbol}:${mode}`} symbol={symbol} />
       </div>
       <main><Charts symbol={symbol} theme={theme} /></main>
@@ -50,5 +51,5 @@ export default function App() {
 
 function Toasts() {
   const list = useStore(toasts, (s) => s.list)
-  return <div className="toasts" role="status">{list.map((t) => <div key={t.id} className={`toast ${t.kind}`}>{t.text}</div>)}</div>
+  return <div className="toasts" role="status">{list.map((t) => <div key={t.id} className={`toast sk ${t.kind}`}>{t.text}</div>)}</div>
 }
