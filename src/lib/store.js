@@ -29,6 +29,11 @@ export const settings = persisted('wisiscalper_settings', {
   mode: 'paper', // 'paper' = Prova, 'real' = Reale
   symbol: 'BTC',
   tfs: ['1m', '3m', '5m', '15m'],
+  tfView: 'list', // timeframe sopra i grafici: 'list' = lista, 'strip' = striscia
+  glow: 'stoch', // bordi luminosi: 'stoch', 'pos' o 'off'
+  glowPower: 'medium', // 'soft', 'medium', 'strong'
+  colorLow: null, // ipervenduto e guadagno; null = verde del tema
+  colorHigh: null, // ipercomprato e perdita; null = rosso del tema
   showPos: false, // linee della posizione, su tutti i grafici
   showObd: false, // zone OBD, su tutti i grafici
   stopEven: 0, // PAREGGIO: % oltre l'entrata, in guadagno

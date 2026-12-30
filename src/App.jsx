@@ -14,6 +14,8 @@ export default function App() {
   const theme = useStore(settings, (s) => s.theme)
   const symbol = useStore(settings, (s) => s.symbol)
   const mode = useStore(settings, (s) => s.mode)
+  const colorLow = useStore(settings, (s) => s.colorLow)
+  const colorHigh = useStore(settings, (s) => s.colorHigh)
   const [menu, setMenu] = useState(false)
   const inTrade = useStore(account, (a) => Object.keys(a.positions).length > 0)
 
@@ -35,6 +37,12 @@ export default function App() {
     document.documentElement.dataset.theme = theme
     document.querySelector('meta[name=theme-color]').content = theme === 'dark' ? '#111111' : '#FFFFFF'
   }, [theme])
+
+  // Colori scelti nel menu, per lista dei timeframe e bordi luminosi. Senza scelta valgono quelli del tema.
+  useLayoutEffect(() => {
+    const { style } = document.documentElement
+    for (const [name, v] of [['--low', colorLow], ['--high', colorHigh]]) v ? style.setProperty(name, v) : style.removeProperty(name)
+  }, [colorLow, colorHigh])
 
   return (
     <>

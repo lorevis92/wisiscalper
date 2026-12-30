@@ -11,6 +11,32 @@ function Dist({ name, id, min = 0.01 }) {
   return <div><span>{name}</span><Num label={`Distanza di ${name}`} value={value} decimals={3} suffix="%" onChange={(v) => v >= min && v <= 5 && settings.set({ [id]: v })} /></div>
 }
 
+// Colori di partenza: verde e rosso del tema, come --green e --red in styles.css.
+const COLORS = { light: ['#00996A', '#E8352A'], dark: ['#12B981', '#FF4B3E'] }
+const GLOW_NOTE = {
+  stoch: 'Spenti tra 20 e 80, poi sempre più forti fino a 0 e a 100.',
+  pos: 'Guadagno o perdita: più cresce il ritorno sul margine, più luce. Senza posizione aperta restano spenti.',
+  off: 'Nessuna luce. I colori restano nella lista dei timeframe.',
+}
+function GlowMenu() {
+  const { theme, glow, glowPower, colorLow, colorHigh } = useStore(settings, (s) => s)
+  const pick = (key, now, list) => list.map(([id, name]) => <button key={id} aria-pressed={now === id} onClick={() => settings.set({ [key]: id })}>{name}</button>)
+  return <>
+    <h2>Bordi luminosi</h2>
+    <div className="seg wide sk">{pick('glow', glow, [['stoch', 'Stoch RSI'], ['pos', 'Posizione'], ['off', 'Spenti']])}</div>
+    <p className="note">{GLOW_NOTE[glow]}</p>
+    <div className="colors">
+      <label><input type="color" value={colorLow ?? COLORS[theme][0]} onChange={(e) => settings.set({ colorLow: e.target.value })} /><span>Ipervenduto<small>e guadagno</small></span></label>
+      <label><input type="color" value={colorHigh ?? COLORS[theme][1]} onChange={(e) => settings.set({ colorHigh: e.target.value })} /><span>Ipercomprato<small>e perdita</small></span></label>
+    </div>
+    <button className="ghost sk" disabled={!colorLow && !colorHigh} onClick={() => settings.set({ colorLow: null, colorHigh: null })}>Colori di partenza</button>
+    {glow !== 'off' && <>
+      <p className="sub">Intensità</p>
+      <div className="seg wide sk">{pick('glowPower', glowPower, [['soft', 'Leggera'], ['medium', 'Media'], ['strong', 'Forte']])}</div>
+    </>}
+  </>
+}
+
 export default function Menu({ onClose }) {
   const { theme, mode } = useStore(settings, (s) => s)
   const { balance, history } = useStore(paper, (s) => s)
@@ -67,6 +93,8 @@ export default function Menu({ onClose }) {
           <button aria-pressed={theme === 'light'} onClick={() => settings.set({ theme: 'light' })}>Chiaro</button>
           <button aria-pressed={theme === 'dark'} onClick={() => settings.set({ theme: 'dark' })}>Scuro</button>
         </div>
+
+        <GlowMenu />
 
         {mode === 'real' ? <><h2>Operazioni in Reale</h2><RealHistory /></> : <>
           <h2>Conto di Prova</h2>

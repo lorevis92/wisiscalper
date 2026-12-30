@@ -3,21 +3,25 @@ import { createPortal } from 'react-dom'
 import { CandlestickSeries, createChart, LineSeries, LineStyle } from 'lightweight-charts'
 import { MARKETS, STOCH, TFS } from '../lib/config.js'
 import { candles, loadOlder, longCandles, onCandles } from '../lib/feed.js'
+import { watchStoch } from '../lib/glow.js'
 import { stochRsi } from '../lib/indicators.js'
 import { obdPrimitive, orderBlocks } from '../lib/orderBlocks.js'
 import { setLevels } from '../lib/broker.js'
 import { levelError, pnlAt } from '../lib/calc.js'
 import { fmt, roundTo, usd } from '../lib/num.js'
 import { account, dragging, live, settings, toast, useStore } from '../lib/store.js'
+import Glow from './Glow.jsx'
 import Stops from './Stops.jsx'
+import Timeframes from './Timeframes.jsx'
 
 export default function Charts({ symbol, theme }) {
   const tfs = useStore(settings, (s) => s.tfs)
   const toggle = (id) => settings.set((s) => ({ tfs: s.tfs.includes(id) ? s.tfs.filter((x) => x !== id) : [...s.tfs, id] }))
   const [full, setFull] = useState(null) // timeframe a tutto schermo
+  useEffect(() => watchStoch(symbol), [symbol])
   const shown = TFS.filter((t) => tfs.includes(t.id))
   return <>
-    <Strip symbol={symbol} tfs={tfs} toggle={toggle} />
+    <Timeframes symbol={symbol} tfs={tfs} toggle={toggle} />
     <div className="grid">
       {shown.map((tf) => <Chart key={`${symbol}:${tf.id}:${theme}`} symbol={symbol} tf={tf} onFull={() => setFull(tf)} />)}
       {!shown.length && <p className="empty">Tocca un timeframe qui sopra per vedere il suo grafico.</p>}
@@ -53,30 +57,8 @@ function FullChart({ symbol, tf, onClose }) {
       </header>
       <Chart symbol={symbol} tf={tf} full />
       {pos && <Stops pos={pos} />}
+      <Glow symbol={symbol} tf={tf.id} />
     </div>, document.body)
-}
-
-// Stoch RSI di tutti i timeframe a colpo d'occhio. Un tocco mostra o nasconde il grafico.
-function Strip({ symbol, tfs, toggle }) {
-  const [k, setK] = useState({})
-  useEffect(() => {
-    const calc = () => setK(Object.fromEntries(TFS.map((t) => [t.id, stochRsi(candles(symbol, t.id)).k.at(-1)])))
-    calc()
-    let wait = null
-    const off = onCandles((s) => { if (s === symbol) wait ??= setTimeout(() => { wait = null; calc() }, 1000) })
-    return () => { off(); clearTimeout(wait) }
-  }, [symbol])
-  return (
-    <div className="strip">
-      {TFS.map((t) => {
-        const v = k[t.id]
-        const zone = v == null ? '' : v >= STOCH.high ? 'high' : v <= STOCH.low ? 'low' : ''
-        return <button key={t.id} aria-pressed={tfs.includes(t.id)} className={zone} onClick={() => toggle(t.id)}>
-          <span>{t.id}</span><b>{v == null ? '–' : Math.round(v)}</b><i style={{ height: `${v ?? 0}%` }} />
-        </button>
-      })}
-    </div>
-  )
 }
 
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
@@ -189,6 +171,7 @@ function Chart({ symbol, tf, full, onFull }) {
   return (
     <article className={full ? 'full-body' : 'card sk'}>
       {!full && <>
+        <Glow symbol={symbol} tf={tf.id} />
         <i className="tape" />
         <div className="card-head"><h3>{tf.id}</h3><Countdown sec={tf.sec} />
           <button className="zoom" onClick={onFull} aria-label={`Apri il grafico ${tf.id} a tutto schermo`}>

@@ -6,6 +6,7 @@
 - Le linee di posizione sui grafici non hanno scritte né numeri: i valori stanno nel riquadro in alto. Solo mentre si trascina SL o TP il valore compare accanto al dito.
 - Storico del Reale: `history` in `server/lighter.js` legge da Lighter, `src/lib/history.js` ricostruisce le operazioni. Un dato che manca è "—", mai stimato.
 - PAREGGIO, PAREGGIO+, STRETTO e LARGO (`src/ui/Stops.jsx`, conti in `stopAt`) spostano lo stop con un tocco, senza conferma.
+- Stoch RSI dei timeframe: un solo calcolo al secondo in `src/lib/glow.js`, letto da lista, striscia (`src/ui/Timeframes.jsx`) e bordi luminosi (`src/ui/Glow.jsx`). I bordi animano solo l'opacità, per non pesare su prezzi e trascinamento.
 - OBD e POSITION valgono per tutti i timeframe.
 - Percorso da tenere velocissimo: LONG o SHORT, margine, CONFERMA. Ogni campo resta com'era l'ultima volta.
 - La chiave Lighter vive solo nelle variabili di Vercel: mai nel codice, nel browser o nei log.
