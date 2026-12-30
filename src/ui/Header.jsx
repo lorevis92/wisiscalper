@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MARKETS, SYMBOLS } from '../lib/config.js'
 import { fmt, pct, usd } from '../lib/num.js'
 import { pnlAt } from '../lib/calc.js'
@@ -18,22 +18,23 @@ function Balance({ onMenu }) {
   )
 }
 
-// Con una posizione aperta, quando la testata è scorsa via resta questa riga: su PC tutto, su telefono solo il saldo.
-// Il suo posto è già riservato sopra la parte fissa (.with-bar), quindi non copre e non sposta niente.
+// Con una posizione aperta, quando la testata è scorsa via: su PC logo, nome, saldo e menu restano grandi uguali ai lati
+// del blocco centrale (su una riga sopra, se la finestra è stretta); su telefono una riga con il solo saldo.
+// La riga ha il suo posto già riservato sopra la parte fissa (.with-bar), quindi non copre e non sposta niente.
 export function Compact({ onMenu }) {
-  const bar = useRef(null)
   const [shown, setShown] = useState(false)
   useEffect(() => {
-    const check = () => setShown(document.querySelector('.head').getBoundingClientRect().bottom <= bar.current.getBoundingClientRect().bottom + 0.5)
+    // Compare quando la parte centrale si è fermata in alto.
+    const check = () => setShown(document.querySelector('.head').getBoundingClientRect().bottom <= parseFloat(getComputedStyle(document.querySelector('.top')).top) + 0.5)
     check()
     addEventListener('scroll', check, { passive: true })
     addEventListener('resize', check)
     return () => { removeEventListener('scroll', check); removeEventListener('resize', check) }
   }, [])
   return (
-    <div ref={bar} className={`compact ${shown ? 'shown' : ''}`}>
-      <img src="/art/whiskey-scalper.png" alt="" />
-      <b>WisiScalper</b>
+    <div className={`compact ${shown ? 'shown' : ''}`}>
+      <img className="logo" src="/art/whiskey-scalper.png" alt="" />
+      <b className="name">WisiScalper</b>
       <Balance onMenu={onMenu} />
       <button className="burger sk" onClick={onMenu} aria-label="Menu">☰</button>
     </div>
