@@ -6,8 +6,13 @@ import { Ops, RealHistory, Sum } from './History.jsx'
 import { Num } from './Trade.jsx'
 import { settings, useStore } from '../lib/store.js'
 
+function Dist({ name, id, min = 0.01 }) {
+  const value = useStore(settings, (s) => s[id])
+  return <div><span>{name}</span><Num label={`Distanza di ${name}`} value={value} decimals={3} suffix="%" onChange={(v) => v >= min && v <= 5 && settings.set({ [id]: v })} /></div>
+}
+
 export default function Menu({ onClose }) {
-  const { theme, mode, stopTight, stopWide } = useStore(settings, (s) => s)
+  const { theme, mode } = useStore(settings, (s) => s)
   const { balance, history } = useStore(paper, (s) => s)
   const [code, setCode] = useState(settings.get().code)
   const [ask, setAsk] = useState(false)
@@ -47,10 +52,15 @@ export default function Menu({ onClose }) {
 
         <h2>Distanza dello stop</h2>
         <div className="dist">
-          <span>Stretto</span><Num label="Distanza di Stretto" value={stopTight} decimals={2} suffix="%" onChange={(v) => v >= 0.01 && v <= 5 && settings.set({ stopTight: v })} />
-          <span>Largo</span><Num label="Distanza di Largo" value={stopWide} decimals={2} suffix="%" onChange={(v) => v >= 0.01 && v <= 5 && settings.set({ stopWide: v })} />
+          <p><strong>Dall'entrata, in guadagno</strong></p>
+          <Dist name="Pareggio" id="stopEven" min={0} />
+          <Dist name="Pareggio+" id="stopPlus" />
+          <small>Sopra l'entrata nei long, sotto negli short. Pareggio da 0% (proprio all'entrata) a 5%, Pareggio+ da 0,01% a 5%.</small>
+          <p><strong>Dal prezzo attuale</strong></p>
+          <Dist name="Stretto" id="stopTight" />
+          <Dist name="Largo" id="stopWide" />
+          <small>Quanto resta dietro il prezzo del momento, da 0,01% a 5%.</small>
         </div>
-        <p className="note">Quanto resta dietro il prezzo attuale, da 0,01% a 5%.</p>
 
         <h2>Tema</h2>
         <div className="seg wide sk">

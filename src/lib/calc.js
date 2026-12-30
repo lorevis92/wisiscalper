@@ -22,12 +22,12 @@ export function liquidation(symbol, { side, qty, entry, backing }) {
 
 // Il prezzo da cui misurare lo stop: tra quello di uscita e il mark price (su cui scatta) il più vicino allo stop.
 export const behind = (side, px) => (side === 1 ? Math.min(px.bid, px.mark) : Math.max(px.ask, px.mark))
-// Stop "even" = prezzo di entrata; "plus" = `dist` % oltre l'entrata, in guadagno; altrimenti `dist` % dietro il prezzo: sotto nel long, sopra nello short.
+// Stop "even" e "plus" = `dist` % oltre l'entrata, in guadagno (0 = all'entrata); altrimenti `dist` % dietro il prezzo: sotto nel long, sopra nello short.
 // Si arrotonda a favore: i pareggi non rendono mai meno del dovuto, gli altri non si avvicinano mai al prezzo.
 export function stopAt(pos, kind, px, dist) {
   const f = 10 ** MARKETS[pos.symbol].pd
   const fromEntry = kind === 'even' || kind === 'plus'
-  const raw = fromEntry ? pos.entry * (1 + (kind === 'plus' ? (pos.side * dist) / 100 : 0)) : behind(pos.side, px) * (1 - (pos.side * dist) / 100)
+  const raw = fromEntry ? pos.entry * (1 + (pos.side * dist) / 100) : behind(pos.side, px) * (1 - (pos.side * dist) / 100)
   if (!(raw > 0)) return null
   const up = fromEntry === (pos.side === 1)
   return (up ? Math.ceil(raw * f - 1e-6) : Math.floor(raw * f + 1e-6)) / f

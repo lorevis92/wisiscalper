@@ -31,6 +31,8 @@ export const settings = persisted('wisiscalper_settings', {
   tfs: ['1m', '3m', '5m', '15m'],
   showPos: false, // linee della posizione, su tutti i grafici
   showObd: false, // zone OBD, su tutti i grafici
+  stopEven: 0, // PAREGGIO: % oltre l'entrata, in guadagno
+  stopPlus: 0.05, // PAREGGIO+: % oltre l'entrata, in guadagno
   stopTight: 0.05, // distanza % di STRETTO dal prezzo
   stopWide: 0.15, // distanza % di LARGO dal prezzo
   code: '',
