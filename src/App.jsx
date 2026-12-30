@@ -3,7 +3,7 @@ import { startFeed, watch } from './lib/feed.js'
 import { startPaper, syncPaper } from './lib/paper.js'
 import { connectReal, disconnectReal } from './lib/real.js'
 import { account, settings, toast, toasts, useStore } from './lib/store.js'
-import Header, { Markets } from './ui/Header.jsx'
+import Header, { Compact, Markets } from './ui/Header.jsx'
 import Trade from './ui/Trade.jsx'
 import Charts from './ui/Charts.jsx'
 import Menu from './ui/Menu.jsx'
@@ -15,6 +15,7 @@ export default function App() {
   const symbol = useStore(settings, (s) => s.symbol)
   const mode = useStore(settings, (s) => s.mode)
   const [menu, setMenu] = useState(false)
+  const inTrade = useStore(account, (a) => Object.keys(a.positions).length > 0)
 
   useEffect(() => {
     if (!booted) { booted = true; startFeed(settings.get().symbol); startPaper() } else watch(symbol)
@@ -38,7 +39,8 @@ export default function App() {
   return (
     <>
       <Header onMenu={() => setMenu(true)} />
-      <div className="top">
+      {inTrade && <Compact onMenu={() => setMenu(true)} />}
+      <div className={inTrade ? 'top with-bar' : 'top'}>
         <Markets />
         <Trade key={`${symbol}:${mode}`} symbol={symbol} />
       </div>

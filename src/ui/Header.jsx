@@ -1,23 +1,53 @@
+import { useEffect, useRef, useState } from 'react'
 import { MARKETS, SYMBOLS } from '../lib/config.js'
 import { fmt, pct, usd } from '../lib/num.js'
 import { pnlAt } from '../lib/calc.js'
 import { account, live, settings, useStore } from '../lib/store.js'
 
-export default function Header({ onMenu }) {
+// Saldo e modalità: oro in Prova, rosso in Reale. Un tocco apre il menu.
+function Balance({ onMenu }) {
   const mode = useStore(settings, (s) => s.mode)
   const conn = useStore(live, (s) => s.conn)
   const money = useStore(account, (a) => a.equity ?? a.balance)
   const on = conn === 'open'
+  return (
+    <button className={`mode sk ${mode}`} onClick={onMenu}>
+      <i className={on ? 'dot on' : 'dot'} aria-label={on ? 'In diretta' : 'Connessione in corso'} />
+      {mode === 'real' ? 'REALE' : 'PROVA'} {fmt(money)} $
+    </button>
+  )
+}
+
+// Con una posizione aperta, quando la testata è scorsa via resta questa riga: su PC tutto, su telefono solo il saldo.
+// Il suo posto è già riservato sopra la parte fissa (.with-bar), quindi non copre e non sposta niente.
+export function Compact({ onMenu }) {
+  const bar = useRef(null)
+  const [shown, setShown] = useState(false)
+  useEffect(() => {
+    const check = () => setShown(document.querySelector('.head').getBoundingClientRect().bottom <= bar.current.getBoundingClientRect().bottom + 0.5)
+    check()
+    addEventListener('scroll', check, { passive: true })
+    addEventListener('resize', check)
+    return () => { removeEventListener('scroll', check); removeEventListener('resize', check) }
+  }, [])
+  return (
+    <div ref={bar} className={`compact ${shown ? 'shown' : ''}`}>
+      <img src="/art/whiskey-scalper.png" alt="" />
+      <b>WisiScalper</b>
+      <Balance onMenu={onMenu} />
+      <button className="burger sk" onClick={onMenu} aria-label="Menu">☰</button>
+    </div>
+  )
+}
+
+export default function Header({ onMenu }) {
   return (
     <header className="head">
       <div className="tex" />
       <img className="logo" src="/art/whiskey-scalper.png" alt="" />
       <h1 className="name">WisiScalper</h1>
       <button className="burger sk" onClick={onMenu} aria-label="Menu">☰</button>
-      <button className={`mode sk ${mode}`} onClick={onMenu}>
-        <i className={on ? 'dot on' : 'dot'} aria-label={on ? 'In diretta' : 'Connessione in corso'} />
-        {mode === 'real' ? 'REALE' : 'PROVA'} {fmt(money)} $
-      </button>
+      <Balance onMenu={onMenu} />
     </header>
   )
 }

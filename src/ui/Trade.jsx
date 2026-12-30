@@ -64,13 +64,19 @@ function PositionBar({ pos, edit, onEdit }) {
   const sl = level('sl'), tp = level('tp')
   const short = (v) => usd(v, Math.abs(v) >= 1000 ? 0 : 2)
   const money = usd(now)
+  const onMargin = (now / pos.margin) * 100
+  const asset = ((exit - pos.entry) / pos.entry) * 100 // movimento del prezzo: positivo se sale, anche in short
   return (
     <section className="position sk" aria-label="Posizione aperta">
       <i className="tape" />
       <Photo mood={!Number.isFinite(now) ? 'idle' : now >= 0 ? 'profit' : 'loss'} />
       <div className="info">
-        <div className="pos-tag">{pos.side === 1 ? 'LONG' : 'SHORT'} {pos.lev}x, {pos.symbol}<small className={now >= 0 ? 'g' : 'r'}>{pct((now / pos.margin) * 100)}</small></div>
+        <div className="pos-tag">{pos.side === 1 ? 'LONG' : 'SHORT'} {pos.lev}x, {pos.symbol}</div>
         <div className={`pos-pnl ${now >= 0 ? 'g' : 'r'} ${money.length > 10 ? 'long-n' : ''}`}>{money}</div>
+        <div className="pcts">
+          <span>margine <b className={onMargin >= 0 ? 'g' : 'r'}>{pct(onMargin)}</b></span>
+          <span>prezzo {pos.symbol} <b className={asset >= 0 ? 'g' : 'r'}>{pct(asset)}</b></span>
+        </div>
         <div className="ends">
           <button className={edit === 'sl' ? 'on' : ''} onClick={() => onEdit('sl')}>
             <span>allo stop</span>{sl == null ? <b className="r">metti</b> : <b className={pnlAt(pos, sl) >= 0 ? 'g' : 'r'}>{short(pnlAt(pos, sl))}</b>}
