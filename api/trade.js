@@ -30,6 +30,7 @@ export default async function handler(req, res) {
     const known = e instanceof TradeError
     if (!known) console.error('trade', action, e?.name, e?.message)
     // "unsure": la richiesta può essere arrivata a Lighter anche se qui non c'è risposta.
-    return res.status(known ? 400 : 502).json({ error: known ? e.message : 'Lighter non risponde', unsure: !known })
+    const unsure = !known || !!e.unsure
+    return res.status(unsure ? 502 : 400).json({ error: known ? e.message : 'Lighter non risponde', unsure })
   }
 }

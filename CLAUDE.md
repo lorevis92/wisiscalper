@@ -9,6 +9,7 @@
 - Percorso da tenere velocissimo: LONG o SHORT, margine, CONFERMA. Ogni campo resta com'era l'ultima volta.
 - La chiave Lighter vive solo nelle variabili di Vercel: mai nel codice, nel browser o nei log.
 - Un ordine non va mai rimandato in automatico se la risposta è incerta: potrebbe essere già partito.
+- Le operazioni si inviano una alla volta con `sendTx`, mai con `sendTxBatch`: Lighter non accetta in batch tutti i tipi.
 - SL e TP su Lighter scattano sul mark price, sono in sola riduzione e con quantità 0 (tutta la posizione).
 - Prova e Reale usano la stessa interfaccia: ogni modifica deve funzionare in entrambe.
 - Una posizione per coin. Account Standard: 60 richieste al minuto, quindi i dati in tempo reale passano dal WebSocket.

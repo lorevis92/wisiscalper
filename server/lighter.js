@@ -120,28 +120,55 @@ const order = (m, { qty, price, isAsk, type, reduceOnly = 0, trigger = 0, expiry
 const exitOrder = (m, type, trigger, isAsk) =>
   order(m, { qty: 0, price: worst(trigger, isAsk, STOP_SLIPPAGE), isAsk, type, reduceOnly: 1, trigger, expiry: Date.now() + EXPIRY_MS })
 
-// Firma le operazioni in sequenza e le invia insieme. Se il numero progressivo è vecchio riprova una volta sola:
-// in quel caso Lighter ha rifiutato tutto, quindi non si rischia un ordine doppio.
-async function send(builders, firstNonce) {
+// Invia una sola operazione. "Rifiutata" solo se Lighter lo dice chiaramente: senza risposta, con un errore del server
+// o con una risposta illeggibile l'operazione potrebbe essere passata, quindi l'esito è incerto.
+async function sendTx(type, info) {
+  let res, json
+  try {
+    res = await fetch(`${BASE}/api/v1/sendTx`, {
+      method: 'POST', body: new URLSearchParams({ tx_type: type, tx_info: info }), signal: AbortSignal.timeout(8000),
+    })
+    json = await res.json().catch(() => null)
+  } catch { return { state: 'unsure', reason: 'Lighter non risponde' } }
+  if (res.ok && json?.code === 200) return { state: 'ok' }
+  const reason = json?.message || `Lighter ha risposto ${res.status}`
+  const refused = (res.ok && json?.code) || (res.status >= 400 && res.status < 500 && res.status !== 408)
+  return { state: refused ? 'refused' : 'unsure', reason, code: json?.code }
+}
+
+// Operazioni: { type, sign, name, warn }. name = come chiamarla nei messaggi, warn = cosa ricordare se non passa.
+// Si firma tutto prima, poi si invia una alla volta con nonce consecutivi: la successiva parte solo se la precedente è accettata.
+// Si riprova (una volta) solo se Lighter rifiuta la prima per il nonce vecchio: lì non è ancora partito niente.
+async function send(ops, firstNonce) {
   const c = config()
   for (let attempt = 0; ; attempt++) {
     const nonce = attempt === 0 && firstNonce !== undefined ? firstNonce : await nextNonce()
-    const types = [], infos = [], hashes = []
-    for (let i = 0; i < builders.length; i++) {
-      const [type, sign] = builders[i]
-      const r = await call(sign(c.account, nonce + i))
-      types.push(type); infos.push(r.txInfo); hashes.push(r.txHash)
+    const signed = []
+    for (let i = 0; i < ops.length; i++) signed.push(await call(ops[i].sign(c.account, nonce + i)))
+    let retry = false
+    for (let i = 0; i < ops.length; i++) {
+      const r = await sendTx(ops[i].type, signed[i].txInfo)
+      if (r.state === 'ok') continue
+      if (r.state === 'refused' && r.code === INVALID_NONCE && i === 0 && attempt === 0) { retry = true; break }
+      throw failure(ops, i, r)
     }
-    try {
-      if (types.length === 1) await http('/api/v1/sendTx', { tx_type: types[0], tx_info: infos[0] })
-      else await http('/api/v1/sendTxBatch', { tx_types: JSON.stringify(types), tx_infos: JSON.stringify(infos) })
-      return hashes
-    } catch (e) {
-      if (e.code !== INVALID_NONCE || attempt > 0) throw e
-    }
+    if (!retry) return signed.map((x) => x.txHash)
   }
 }
-const cancelTx = (m, id) => [TX.CANCEL, (a, n) => G._signCancelOrder(a, m.id, String(id), n)]
+// Dice cosa è passato e cosa no quando la sequenza si ferma all'operazione i.
+function failure(ops, i, { state, reason }) {
+  const unsure = state === 'unsure'
+  const names = (list) => list.map((o) => o.name).join(', ')
+  const parts = [unsure ? reason : `Lighter ha rifiutato: ${reason}`]
+  if (i > 0) parts.push(`Applicato: ${names(ops.slice(0, i))}`)
+  if (unsure) parts.push(`Esito incerto: ${ops[i].name}`)
+  const not = ops.slice(unsure ? i + 1 : i)
+  if (not.length) parts.push(`Non applicato: ${names(not)}`)
+  if (unsure && ops[i].warn) parts.push('ATTENZIONE: controlla subito lo stop loss')
+  for (const o of not) if (o.warn) parts.push(`ATTENZIONE: ${o.warn}`)
+  return Object.assign(new TradeError(parts.join('. ')), { unsure })
+}
+const cancelTx = (m, id, name, warn) => ({ type: TX.CANCEL, name, warn, sign: (a, n) => G._signCancelOrder(a, m.id, String(id), n) })
 
 export async function open({ market, side, margin, lev, mode, sl, tp, slip, stale = [] }) {
   await initSigner()
@@ -167,12 +194,13 @@ export async function open({ market, side, margin, lev, mode, sl, tp, slip, stal
   if (sl != null) exits.push(exitOrder(m, TYPE.SL, Number(sl), exitAsk))
   if (exits.length === 2) exits[1][9] = exits[0][9] // stessa scadenza, richiesta da Lighter
 
-  const txs = stale.slice(0, 6).map((id) => cancelTx(m, id))
-  txs.push([TX.LEVERAGE, (a, n) => G._signUpdateLeverage(a, m.id, Math.round(10000 / lev), mode === 'cross' ? 0 : 1, n)])
+  const txs = stale.slice(0, 6).map((id) => cancelTx(m, id, 'vecchio SL/TP tolto'))
+  txs.push({ type: TX.LEVERAGE, name: `leva ${lev}x`, sign: (a, n) => G._signUpdateLeverage(a, m.id, Math.round(10000 / lev), mode === 'cross' ? 0 : 1, n) })
+  const name = ['apertura della posizione', sl != null && 'stop loss', tp != null && 'take profit'].filter(Boolean).join(' + ')
   txs.push(
     exits.length === 0
-      ? [TX.ORDER, (a, n) => G._signCreateOrder(a, ...entry, n)]
-      : [TX.GROUP, (a, n) => G._signCreateGroupedOrders(a, exits.length === 2 ? 3 : 1, 1 + exits.length, ...entry, ...exits.flat(), n)],
+      ? { type: TX.ORDER, name, sign: (a, n) => G._signCreateOrder(a, ...entry, n) }
+      : { type: TX.GROUP, name, sign: (a, n) => G._signCreateGroupedOrders(a, exits.length === 2 ? 3 : 1, 1 + exits.length, ...entry, ...exits.flat(), n) },
   )
   return { hashes: await send(txs, nonce), qty: qty / 10 ** m.sd }
 }
@@ -185,7 +213,7 @@ export async function close({ market, side, qty }) {
   const isAsk = side === 1 ? 1 : 0
   // Chiudere conta più del prezzo perfetto: margine del 3% e solo riduzione.
   const o = order(m, { qty: Math.round(num(qty, 'Quantità') * 10 ** m.sd), price: worst(isAsk ? book.bid : book.ask, isAsk, STOP_SLIPPAGE), isAsk, type: TYPE.MARKET, reduceOnly: 1 })
-  return { hashes: await send([[TX.ORDER, (a, n) => G._signCreateOrder(a, ...o, n)]], nonce) }
+  return { hashes: await send([{ type: TX.ORDER, name: 'chiusura della posizione', sign: (a, n) => G._signCreateOrder(a, ...o, n) }], nonce) }
 }
 
 // changes: { sl?: {id, price, base}, tp?: {...} }. price null = togli.
@@ -198,14 +226,16 @@ export async function levels({ market, side, changes }) {
   for (const kind of ['sl', 'tp']) {
     const c = changes?.[kind]
     if (!c) continue
-    if (c.price == null) { if (c.id) txs.push(cancelTx(m, c.id)); continue }
+    const label = kind === 'sl' ? 'stop loss' : 'take profit'
+    if (c.price == null) { if (c.id) txs.push(cancelTx(m, c.id, `${label} tolto`, kind === 'sl' && 'lo stop loss è ancora attivo')); continue }
     const trigger = num(c.price, kind === 'sl' ? 'Stop loss' : 'Take profit')
+    const name = `${label} a ${trigger}`
     if (c.id) {
       const base = Math.round((Number(c.base) || 0) * 10 ** m.sd)
-      txs.push([TX.MODIFY, (a, n) => G._signModifyOrder(a, m.id, String(c.id), base, pInt(m, worst(trigger, isAsk, STOP_SLIPPAGE)), pInt(m, trigger), n)])
+      txs.push({ type: TX.MODIFY, name, warn: kind === 'sl' && 'lo stop loss non è stato spostato, controlla dov\'è', sign: (a, n) => G._signModifyOrder(a, m.id, String(c.id), base, pInt(m, worst(trigger, isAsk, STOP_SLIPPAGE)), pInt(m, trigger), n) })
     } else {
       const o = exitOrder(m, kind === 'sl' ? TYPE.SL : TYPE.TP, trigger, isAsk)
-      txs.push([TX.ORDER, (a, n) => G._signCreateOrder(a, ...o, n)])
+      txs.push({ type: TX.ORDER, name, warn: kind === 'sl' && 'lo stop loss NON è stato messo', sign: (a, n) => G._signCreateOrder(a, ...o, n) })
     }
   }
   if (!txs.length) return { hashes: [] }
