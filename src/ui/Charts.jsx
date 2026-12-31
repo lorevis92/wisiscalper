@@ -267,9 +267,6 @@ function Chart({ symbol, tf, full, onFull }) {
             settings.set({ showPos: !on })
             if (!on && !pos) toast(`Nessuna posizione aperta su ${symbol}: entrata, TP e SL compaiono quando ne apri una`)
           }}>POSITION</button>
-          <button aria-pressed={liq} aria-label="Liquidity: massimi e minimi non ancora presi" onClick={() => settings.set({ showLiq: !liq })}>
-            <svg className="coin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.8" /><circle cx="8" cy="8" r="3.6" /></svg>
-          </button>
           {full && <button onClick={() => api.current?.reset()} aria-label="Rimetti a posto zoom e scala">AUTO</button>}
         </div>
       </div>

@@ -38,7 +38,7 @@ function GlowMenu() {
 }
 
 export default function Menu({ onClose }) {
-  const { theme, mode, rsiMode } = useStore(settings, (s) => s)
+  const { theme, mode, rsiMode, showLiq } = useStore(settings, (s) => s)
   const { balance, history } = useStore(paper, (s) => s)
   const [code, setCode] = useState(settings.get().code)
   const [ask, setAsk] = useState(false)
@@ -100,6 +100,13 @@ export default function Menu({ onClose }) {
           <button aria-pressed={rsiMode === 'live'} onClick={() => settings.set({ rsiMode: 'live' })}>In tempo reale</button>
         </div>
         <p className="note">{rsiMode === 'live' ? 'Conta anche la candela in corso: il valore può cambiare fino alla chiusura.' : 'Il valore cambia solo quando la candela chiude, e poi resta fermo.'} Vale per lista, striscia, bordi luminosi e grafici.</p>
+
+        <h2>Liquidità</h2>
+        <div className="seg wide sk">
+          <button aria-pressed={showLiq} onClick={() => settings.set({ showLiq: true })}>On</button>
+          <button aria-pressed={!showLiq} onClick={() => settings.set({ showLiq: false })}>Off</button>
+        </div>
+        <p className="note">Una moneta su massimi e minimi non ancora presi, su tutti i grafici. Quelli alla pari sono uniti e contati: x2, x3…</p>
 
         <GlowMenu />
 
