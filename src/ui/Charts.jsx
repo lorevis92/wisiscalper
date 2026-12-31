@@ -6,6 +6,7 @@ import { candles, loadOlder, longCandles, onCandles } from '../lib/feed.js'
 import { emaLine, emaNow } from '../lib/ema.js'
 import { rsiBars, stoch, watchStoch } from '../lib/glow.js'
 import { stochRsi } from '../lib/indicators.js'
+import { liquidityPrimitive, pools, swings } from '../lib/liquidity.js'
 import { obdPrimitive, orderBlocks } from '../lib/orderBlocks.js'
 import { setLevels } from '../lib/broker.js'
 import { levelError, pnlAt } from '../lib/calc.js'
@@ -89,11 +90,12 @@ function Chart({ symbol, tf, full, onFull }) {
   const pos = useStore(account, (a) => a.positions[symbol])
   const on = useStore(settings, (s) => s.showPos)
   const obd = useStore(settings, (s) => s.showObd)
+  const liq = useStore(settings, (s) => s.showLiq)
   const rsiMode = useStore(settings, (s) => s.rsiMode)
   const m = MARKETS[symbol]
 
   useEffect(() => {
-    const c = { text: css('--text2'), line: css('--grid'), up: css('--green'), down: css('--red'), fg: css('--ink'), muted: css('--muted') }
+    const c = { text: css('--text2'), line: css('--grid'), up: css('--green'), down: css('--red'), fg: css('--ink'), muted: css('--muted'), coinLine: css('--coin-line') }
     const chart = createChart(box.current, {
       autoSize: true,
       layout: { background: { color: 'transparent' }, textColor: c.text, fontFamily: "'DM Mono', monospace", fontSize: 10, attributionLogo: false, panes: { separatorColor: c.fg, enableResize: false } },
@@ -156,6 +158,21 @@ function Chart({ symbol, tf, full, onFull }) {
     }
     api.current.drawObd = drawObd
 
+    // LIQUIDITY: i punti si ricalcolano quando chiude una candela; a ogni prezzo si tolgono solo quelli appena presi.
+    const coins = liquidityPrimitive(c)
+    price.attachPrimitive(coins)
+    let liqSig = '', found = null, liqNow = ''
+    const drawLiq = () => {
+      const list = source()
+      if (!settings.get().showLiq || list.length < 2) { if (liqSig) { liqSig = ''; coins.set([]) } return }
+      const b = list.at(-2), now = list.at(-1)
+      const sig = [list.length, list[0].time, b.time, b.high, b.low, b.close].join()
+      if (sig !== liqSig) { liqSig = sig; found = swings(list); liqNow = '' }
+      const left = found.points.filter((p) => (p.side === 1 ? now.high <= p.price : now.low >= p.price)).length
+      if (String(left) !== liqNow) { liqNow = String(left); coins.set(pools(found, now)) }
+    }
+    api.current.drawLiq = drawLiq
+
     // EMA fuori dalla vista: la sua etichetta resta sul bordo della scala, con la freccia verso la linea.
     let emaValue = null, raf = 0
     const placeEdge = () => {
@@ -206,6 +223,7 @@ function Chart({ symbol, tf, full, onFull }) {
       lastTime = list.at(-1).time; firstTime = list[0].time; lastClose = list.at(-2)?.close
       if (first) { first = false; reset() }
       drawObd()
+      drawLiq()
     }
     api.current.draw = draw
     draw(true)
@@ -214,6 +232,7 @@ function Chart({ symbol, tf, full, onFull }) {
   }, [])
 
   useEffect(() => { api.current?.drawObd() }, [obd])
+  useEffect(() => { api.current?.drawLiq() }, [liq])
   useEffect(() => { api.current?.draw(true) }, [rsiMode])
 
   const visible = !!(on && pos)
@@ -248,6 +267,9 @@ function Chart({ symbol, tf, full, onFull }) {
             settings.set({ showPos: !on })
             if (!on && !pos) toast(`Nessuna posizione aperta su ${symbol}: entrata, TP e SL compaiono quando ne apri una`)
           }}>POSITION</button>
+          <button aria-pressed={liq} aria-label="Liquidity: massimi e minimi non ancora presi" onClick={() => settings.set({ showLiq: !liq })}>
+            <svg className="coin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.8" /><circle cx="8" cy="8" r="3.6" /></svg>
+          </button>
           {full && <button onClick={() => api.current?.reset()} aria-label="Rimetti a posto zoom e scala">AUTO</button>}
         </div>
       </div>

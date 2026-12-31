@@ -37,6 +37,7 @@ export const settings = persisted('wisiscalper_settings', {
   colorHigh: null, // ipercomprato e perdita; null = rosso del tema
   showPos: false, // linee della posizione, su tutti i grafici
   showObd: false, // zone OBD, su tutti i grafici
+  showLiq: false, // LIQUIDITY: massimi e minimi non ancora presi, su tutti i grafici
   stopEven: 0, // PAREGGIO: % oltre l'entrata, in guadagno
   stopPlus: 0.05, // PAREGGIO+: % oltre l'entrata, in guadagno
   stopTight: 0.05, // distanza % di STRETTO dal prezzo

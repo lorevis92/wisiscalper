@@ -8,7 +8,7 @@
 - PAREGGIO, PAREGGIO+, STRETTO e LARGO (`src/ui/Stops.jsx`, conti in `stopAt`) spostano lo stop con un tocco, senza conferma.
 - Stoch RSI dei timeframe: un solo calcolo al secondo in `src/lib/glow.js`, letto da lista, striscia (`src/ui/Timeframes.jsx`) e bordi luminosi (`src/ui/Glow.jsx`). I bordi animano solo l'opacità, per non pesare su prezzi e trascinamento.
 - Indicatori identici a RSI ALGO SYSTEM (`cryptonian-rsi`, in sola lettura), sui prezzi di Lighter: Stoch RSI e incrocio K/D in `src/lib/indicators.js`, EMA 200 e trend 4h in `src/lib/ema.js`. Stoch RSI a candela chiusa di partenza, o in tempo reale dal menu (`rsiMode`); il trend 4h è sempre a candela chiusa.
-- OBD e POSITION valgono per tutti i timeframe.
+- OBD, POSITION e LIQUIDITY (la moneta) valgono per tutti i timeframe. Regole e disegno di LIQUIDITY in `src/lib/liquidity.js`.
 - Percorso da tenere velocissimo: LONG o SHORT, margine, CONFERMA. Ogni campo resta com'era l'ultima volta.
 - La chiave Lighter vive solo nelle variabili di Vercel: mai nel codice, nel browser o nei log.
 - Un ordine non va mai rimandato in automatico se la risposta è incerta: potrebbe essere già partito.
