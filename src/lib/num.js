@@ -3,6 +3,8 @@ const nf = (d) => (cache[d] ??= new Intl.NumberFormat('it-IT', { minimumFraction
 
 export const fmt = (n, d = 2) => (Number.isFinite(n) ? nf(d).format(n) : '—')
 export const signed = (n, d = 2) => (Number.isFinite(n) ? (n < 0 ? '−' : '+') + nf(d).format(Math.abs(n)) : '—')
+// K e D: un decimale sotto 10, altrimenti intero.
+export const kText = (v) => (v == null ? '–' : fmt(v, v < 10 ? 1 : 0))
 export const usd = (n, d = 2) => (Number.isFinite(n) ? `${signed(n, d)} $` : '—')
 export const pct = (n, d = 2) => (Number.isFinite(n) ? `${signed(n, d)}%` : '—')
 

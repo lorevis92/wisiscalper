@@ -30,6 +30,7 @@ export const settings = persisted('wisiscalper_settings', {
   symbol: 'BTC',
   tfs: ['1m', '3m', '5m', '15m'],
   tfView: 'list', // timeframe sopra i grafici: 'list' = lista, 'strip' = striscia
+  rsiMode: 'closed', // Stoch RSI: 'closed' = a candela chiusa, 'live' = anche la candela in corso
   glow: 'stoch', // bordi luminosi: 'stoch', 'pos' o 'off'
   glowPower: 'medium', // 'soft', 'medium', 'strong'
   colorLow: null, // ipervenduto e guadagno; null = verde del tema

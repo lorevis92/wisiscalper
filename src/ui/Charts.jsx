@@ -3,12 +3,13 @@ import { createPortal } from 'react-dom'
 import { CandlestickSeries, createChart, LineSeries, LineStyle } from 'lightweight-charts'
 import { MARKETS, STOCH, TFS } from '../lib/config.js'
 import { candles, loadOlder, longCandles, onCandles } from '../lib/feed.js'
-import { watchStoch } from '../lib/glow.js'
+import { emaLine, emaNow } from '../lib/ema.js'
+import { rsiBars, stoch, watchStoch } from '../lib/glow.js'
 import { stochRsi } from '../lib/indicators.js'
 import { obdPrimitive, orderBlocks } from '../lib/orderBlocks.js'
 import { setLevels } from '../lib/broker.js'
 import { levelError, pnlAt } from '../lib/calc.js'
-import { fmt, roundTo, usd } from '../lib/num.js'
+import { fmt, kText, roundTo, usd } from '../lib/num.js'
 import { account, dragging, live, settings, toast, useStore } from '../lib/store.js'
 import Glow from './Glow.jsx'
 import Stops from './Stops.jsx'
@@ -18,7 +19,8 @@ export default function Charts({ symbol, theme }) {
   const tfs = useStore(settings, (s) => s.tfs)
   const toggle = (id) => settings.set((s) => ({ tfs: s.tfs.includes(id) ? s.tfs.filter((x) => x !== id) : [...s.tfs, id] }))
   const [full, setFull] = useState(null) // timeframe a tutto schermo
-  useEffect(() => watchStoch(symbol), [symbol])
+  const rsiMode = useStore(settings, (s) => s.rsiMode)
+  useEffect(() => watchStoch(symbol), [symbol, rsiMode])
   const shown = TFS.filter((t) => tfs.includes(t.id))
   return <>
     <Timeframes symbol={symbol} tfs={tfs} toggle={toggle} />
@@ -55,10 +57,26 @@ function FullChart({ symbol, tf, onClose }) {
           : <div className="full-pnl"><span>{fmt(px.last, MARKETS[symbol].pd)}</span></div>}
         <button onClick={back} aria-label="Chiudi il grafico">✕</button>
       </header>
+      <Reading symbol={symbol} tf={tf.id} />
       <Chart symbol={symbol} tf={tf} full />
       {pos && <Stops pos={pos} />}
       <Glow symbol={symbol} tf={tf.id} />
     </div>, document.body)
+}
+
+// K, D e l'ultimo incrocio (nelle ultime 3 candele).
+function Reading({ symbol, tf }) {
+  const s = useStore(stoch, (x) => (x.symbol === symbol ? x.read[tf] : null))
+  const c = s?.cross
+  return <div className="read">
+    <span>K <b>{kText(s?.k)}</b></span><span className="rd">D <b>{kText(s?.d)}</b></span>
+    {c && <span className={`cross ${c.up ? 'up' : 'down'}`}>{c.up ? '↑ K sopra D' : '↓ K sotto D'}</span>}
+  </div>
+}
+// Due respiri di luce dorata quando K incrocia D dentro la zona, sulla candela attuale o su quella prima.
+function Pulse({ symbol, tf }) {
+  const on = useStore(stoch, (x) => { const c = x.symbol === symbol && x.read[tf]?.cross; return !!c && c.inZone && c.ago <= 1 })
+  return on ? <i className="pulse" /> : null
 }
 
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
@@ -67,10 +85,11 @@ const hhmm = (t) => local(t).toLocaleTimeString('it-IT', { hour: '2-digit', minu
 const ddmm = (t) => local(t).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })
 
 function Chart({ symbol, tf, full, onFull }) {
-  const box = useRef(null), api = useRef(null)
+  const box = useRef(null), api = useRef(null), edge = useRef(null)
   const pos = useStore(account, (a) => a.positions[symbol])
   const on = useStore(settings, (s) => s.showPos)
   const obd = useStore(settings, (s) => s.showObd)
+  const rsiMode = useStore(settings, (s) => s.rsiMode)
   const m = MARKETS[symbol]
 
   useEffect(() => {
@@ -87,6 +106,8 @@ function Chart({ symbol, tf, full, onFull }) {
       handleScroll: { vertTouchDrag: !!full },
       handleScale: { axisPressedMouseMove: { time: true, price: !!full } },
     })
+    // EMA 200: aggiunta prima delle candele, così resta dietro. La scala segue solo le candele.
+    const ema = chart.addSeries(LineSeries, { color: css('--gold'), lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'custom', minMove: 10 ** -m.pd, formatter: (p) => fmt(p, m.pd) }, autoscaleInfoProvider: () => null })
     const price = chart.addSeries(CandlestickSeries, {
       upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down, borderVisible: false,
       priceFormat: { type: 'custom', minMove: 10 ** -m.pd, formatter: (p) => fmt(p, m.pd) },
@@ -135,30 +156,65 @@ function Chart({ symbol, tf, full, onFull }) {
     }
     api.current.drawObd = drawObd
 
-    let first = true, lastTime = 0, firstTime = 0
+    // EMA fuori dalla vista: la sua etichetta resta sul bordo della scala, con la freccia verso la linea.
+    let emaValue = null, raf = 0
+    const placeEdge = () => {
+      cancelAnimationFrame(raf)
+      raf = requestAnimationFrame(() => {
+        const tag = edge.current
+        if (!tag) return
+        const h = chart.panes()[0].getHeight(), y = emaValue == null ? null : ema.priceToCoordinate(emaValue)
+        tag.hidden = y == null || (y >= 0 && y <= h)
+        if (tag.hidden) return
+        tag.textContent = `${y < 0 ? '▲' : '▼'} ${fmt(emaValue, m.pd)}`
+        tag.style.top = y < 0 ? '2px' : `${h - 20}px`
+        tag.style.width = `${chart.priceScale('right').width()}px`
+      })
+    }
+    chart.timeScale().subscribeVisibleLogicalRangeChange(placeEdge)
+    chart.timeScale().subscribeSizeChange(placeEdge)
+    let emaKey = ''
+    const drawEma = (list, all) => {
+      const e = emaLine(symbol, tf.id, list), last = list.at(-1)
+      emaValue = e && emaNow(e, last.close)
+      if (!e) { if (emaKey) { emaKey = ''; ema.setData([]) } }
+      else if (all || e.key !== emaKey) {
+        emaKey = e.key
+        ema.setData(list.map((x) => { const value = x === last ? emaValue : e.at.get(x.time); return value == null ? { time: x.time } : { time: x.time, value } }))
+      } else ema.update({ time: last.time, value: emaValue })
+      placeEdge()
+    }
+
+    let first = true, lastTime = 0, firstTime = 0, lastClose = 0
     const draw = (all) => {
       const list = source()
       if (!list.length) return
-      const s = stochRsi(list)
+      // Anche la candela appena chiusa può ricevere un ultimo ritocco: in quel caso si ridisegna tutto.
+      const whole = all || list.at(-1).time !== lastTime || list[0].time !== firstTime || list.at(-2)?.close !== lastClose
+      const live = settings.get().rsiMode === 'live'
+      const s = whole || live ? stochRsi(rsiBars(list)) : null
       const point = (arr) => (c2, i) => (arr[i] == null ? { time: c2.time } : { time: c2.time, value: arr[i] })
-      if (all || list.at(-1).time !== lastTime || list[0].time !== firstTime) {
+      if (whole) {
         price.setData(list); k.setData(list.map(point(s.k))); d.setData(list.map(point(s.d)))
       } else {
         const i = list.length - 1
         price.update(list[i])
-        if (s.k[i] != null) k.update({ time: list[i].time, value: s.k[i] })
-        if (s.d[i] != null) d.update({ time: list[i].time, value: s.d[i] })
+        if (s?.k[i] != null) k.update({ time: list[i].time, value: s.k[i] })
+        if (s?.d[i] != null) d.update({ time: list[i].time, value: s.d[i] })
       }
-      lastTime = list.at(-1).time; firstTime = list[0].time
+      drawEma(list, whole)
+      lastTime = list.at(-1).time; firstTime = list[0].time; lastClose = list.at(-2)?.close
       if (first) { first = false; reset() }
       drawObd()
     }
+    api.current.draw = draw
     draw(true)
     const off = onCandles((s, base, all) => { if (s === symbol && base === tf.base) draw(all) })
-    return () => { off(); api.current = null; chart.remove() }
+    return () => { off(); cancelAnimationFrame(raf); api.current = null; chart.remove() }
   }, [])
 
   useEffect(() => { api.current?.drawObd() }, [obd])
+  useEffect(() => { api.current?.draw(true) }, [rsiMode])
 
   const visible = !!(on && pos)
   useEffect(() => {
@@ -172,15 +228,18 @@ function Chart({ symbol, tf, full, onFull }) {
     <article className={full ? 'full-body' : 'card sk'}>
       {!full && <>
         <Glow symbol={symbol} tf={tf.id} />
+        <Pulse symbol={symbol} tf={tf.id} />
         <i className="tape" />
         <div className="card-head"><h3>{tf.id}</h3><Countdown sec={tf.sec} />
           <button className="zoom" onClick={onFull} aria-label={`Apri il grafico ${tf.id} a tutto schermo`}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2H14V6.5 M14 2L9 7 M6.5 14H2V9.5 M2 14L7 9" /></svg>
           </button>
         </div>
+        <Reading symbol={symbol} tf={tf.id} />
       </>}
       <div className="plot">
         <div ref={box} className="canvas" />
+        <span ref={edge} className="ema-edge" title="EMA 200" hidden />
         {visible && <Overlay api={api} pos={pos} m={m} />}
         <div className="tools">
           <button aria-pressed={obd} aria-label="Order Block Detector: zone di supporto e resistenza"

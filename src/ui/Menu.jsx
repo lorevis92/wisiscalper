@@ -38,7 +38,7 @@ function GlowMenu() {
 }
 
 export default function Menu({ onClose }) {
-  const { theme, mode } = useStore(settings, (s) => s)
+  const { theme, mode, rsiMode } = useStore(settings, (s) => s)
   const { balance, history } = useStore(paper, (s) => s)
   const [code, setCode] = useState(settings.get().code)
   const [ask, setAsk] = useState(false)
@@ -93,6 +93,13 @@ export default function Menu({ onClose }) {
           <button aria-pressed={theme === 'light'} onClick={() => settings.set({ theme: 'light' })}>Chiaro</button>
           <button aria-pressed={theme === 'dark'} onClick={() => settings.set({ theme: 'dark' })}>Scuro</button>
         </div>
+
+        <h2>Stoch RSI</h2>
+        <div className="seg wide sk">
+          <button aria-pressed={rsiMode === 'closed'} onClick={() => settings.set({ rsiMode: 'closed' })}>A candela chiusa</button>
+          <button aria-pressed={rsiMode === 'live'} onClick={() => settings.set({ rsiMode: 'live' })}>In tempo reale</button>
+        </div>
+        <p className="note">{rsiMode === 'live' ? 'Conta anche la candela in corso: il valore può cambiare fino alla chiusura.' : 'Il valore cambia solo quando la candela chiude, e poi resta fermo.'} Vale per lista, striscia, bordi luminosi e grafici.</p>
 
         <GlowMenu />
 
