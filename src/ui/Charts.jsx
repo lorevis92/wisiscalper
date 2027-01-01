@@ -13,7 +13,10 @@ import { obdPrimitive, orderBlocks } from '../lib/orderBlocks.js'
 import { setLevels } from '../lib/broker.js'
 import { levelError, pnlAt } from '../lib/calc.js'
 import { fmt, kText, roundTo, usd } from '../lib/num.js'
-import { account, dragging, live, settings, toast, useStore } from '../lib/store.js'
+import { account, dragging, live, settings, ticket, toast, useStore } from '../lib/store.js'
+import { opening } from '../lib/alerts.js'
+import { drawings, drawingsPrimitive } from '../lib/drawings.js'
+import Drawings, { PENCIL } from './Drawings.jsx'
 import Glow from './Glow.jsx'
 import Stops from './Stops.jsx'
 import Timeframes from './Timeframes.jsx'
@@ -22,6 +25,14 @@ export default function Charts({ symbol, theme }) {
   const tfs = useStore(settings, (s) => s.tfs)
   const toggle = (id) => settings.set((s) => ({ tfs: s.tfs.includes(id) ? s.tfs.filter((x) => x !== id) : [...s.tfs, id] }))
   const [full, setFull] = useState(null) // timeframe a tutto schermo
+  // Notifica toccata: si apre il grafico su cui è nata la linea.
+  const wanted = useStore(opening, (o) => o.tf)
+  useEffect(() => {
+    if (!wanted) return
+    const tf = TFS.find((t) => t.id === wanted)
+    if (tf) setFull(tf)
+    opening.set({ tf: null })
+  }, [wanted])
   const rsiMode = useStore(settings, (s) => s.rsiMode)
   useEffect(() => watchStoch(symbol), [symbol, rsiMode])
   const shown = TFS.filter((t) => tfs.includes(t.id))
@@ -31,7 +42,7 @@ export default function Charts({ symbol, theme }) {
       {shown.map((tf) => <Chart key={`${symbol}:${tf.id}:${theme}`} symbol={symbol} tf={tf} onFull={() => setFull(tf)} />)}
       {!shown.length && <p className="empty">Tocca un timeframe qui sopra per vedere il suo grafico.</p>}
     </div>
-    {full && <FullChart symbol={symbol} tf={full} onClose={() => setFull(null)} />}
+    {full && <FullChart key={`${symbol}:${full.id}`} symbol={symbol} tf={full} onClose={() => setFull(null)} />}
   </>
 }
 
@@ -89,7 +100,8 @@ const hhmm = (t) => local(t).toLocaleTimeString('it-IT', { hour: '2-digit', minu
 const ddmm = (t) => local(t).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })
 
 function Chart({ symbol, tf, full, onFull }) {
-  const box = useRef(null), api = useRef(null), edge = useRef(null)
+  const box = useRef(null), api = useRef(null), edge = useRef(null), tap = useRef(null)
+  const [tool, setTool] = useState(null) // matita: null, 'menu' o lo strumento in uso
   const pos = useStore(account, (a) => a.positions[symbol])
   const on = useStore(settings, (s) => s.showPos)
   const obd = useStore(settings, (s) => s.showObd)
@@ -164,6 +176,14 @@ function Chart({ symbol, tf, full, onFull }) {
     }
     api.current.drawObd = drawObd
 
+    // Disegni: sotto i pallini. Il rettangolo segue margine e leva impostati.
+    const pen = drawingsPrimitive({ ...c, soft: c.text, glass: css('--glass'), edge: css('--edge'), tag: css('--tag') }, symbol, tf)
+    price.attachPrimitive(pen)
+    pen.set(drawings.get()[symbol])
+    api.current.pen = pen
+    const offTicket = ticket.sub(pen.update)
+    chart.subscribeClick((p) => tap.current?.(p))
+
     const dots = entriesPrimitive(c)
     price.attachPrimitive(dots)
     api.current.dots = dots
@@ -218,6 +238,7 @@ function Chart({ symbol, tf, full, onFull }) {
       const list = source()
       if (!list.length) return
       dots.bars(list)
+      pen.bars(list)
       // Anche la candela appena chiusa può ricevere un ultimo ritocco: in quel caso si ridisegna tutto.
       const whole = all || list.at(-1).time !== lastTime || list[0].time !== firstTime || list.at(-2)?.close !== lastClose
       const live = settings.get().rsiMode === 'live'
@@ -240,7 +261,7 @@ function Chart({ symbol, tf, full, onFull }) {
     api.current.draw = draw
     draw(true)
     const off = onCandles((s, base, all) => { if (s === symbol && base === tf.base) draw(all) })
-    return () => { off(); cancelAnimationFrame(raf); api.current = null; chart.remove() }
+    return () => { off(); offTicket(); cancelAnimationFrame(raf); api.current = null; chart.remove() }
   }, [])
 
   useEffect(() => { api.current?.drawObd() }, [obd])
@@ -272,6 +293,7 @@ function Chart({ symbol, tf, full, onFull }) {
       <div className="plot">
         <div ref={box} className="canvas" />
         <span ref={edge} className="ema-edge" title="EMA 200" hidden />
+        <Drawings api={api} tap={tap} symbol={symbol} tf={tf} tool={tool} setTool={setTool} />
         {visible && <Overlay api={api} pos={pos} m={m} />}
         <div className="tools">
           <button aria-pressed={obd} aria-label="Order Block Detector: zone di supporto e resistenza"
@@ -281,6 +303,7 @@ function Chart({ symbol, tf, full, onFull }) {
             if (!on && !pos) toast(`Nessuna posizione aperta su ${symbol}: entrata, TP e SL compaiono quando ne apri una`)
           }}>POSITION</button>
           {full && <button onClick={() => api.current?.reset()} aria-label="Rimetti a posto zoom e scala">AUTO</button>}
+          <button className="pen" aria-pressed={!!tool} aria-label="Strumenti di disegno" onClick={() => setTool(tool ? null : 'menu')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PENCIL} /></svg></button>
         </div>
       </div>
     </article>

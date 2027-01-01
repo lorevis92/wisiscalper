@@ -5,7 +5,7 @@ Scalping su BTC ed ETH con Lighter: grafici con Stoch RSI su più timeframe, ord
 - **Prova**: soldi finti (5.000 $), prezzi e book veri. Funziona subito, senza chiavi. SL e TP scattano solo mentre l'app è aperta; alla riapertura si recupera dalle candele da 1 minuto. Il funding non è calcolato.
 - **Reale**: ordini veri su Lighter. SL e TP stanno su Lighter, quindi valgono anche a telefono spento.
 
-React + Vite, funzioni su Vercel, nessun database: le preferenze restano nel browser.
+React + Vite, funzioni su Vercel. Le preferenze restano nel browser; disegni e impostazioni degli avvisi anche su Upstash, se configurato.
 
 ## Immagini
 `public/art/`: logo in testata, foto di Whiskey (`mood-*.jpg`) e `tex-sky.jpg`, il cielo dell'Urlo, sfondo della testata su tutti gli schermi e in entrambi i temi (`tex-swirl.jpg` non è usata).
@@ -19,7 +19,16 @@ React + Vite, funzioni su Vercel, nessun database: le preferenze restano nel bro
 | `LIGHTER_API_PRIVATE_KEY` | la chiave privata API (non quella del wallet) |
 | `MAX_POSITION_USD` | facoltativa: tetto margine × leva, di base 20000 |
 
-Dopo averle aggiunte serve un **Redeploy**.
+## Avvisi ad app chiusa
+| Nome | Cosa mettere |
+|---|---|
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | le due chiavi create con `npx web-push generate-vapid-keys`, diverse da quelle di altre app |
+| `CRON_SECRET` | un codice casuale di almeno 16 caratteri |
+| `KV_REST_API_URL`, `KV_REST_API_TOKEN` | le mette Vercel collegando un database Upstash for Redis, separato da quello di altre app |
+
+Serve anche `APP_CODE`. Il controllo parte dal cron in `vercel.json` (ogni minuto, richiede Vercel Pro) e, solo se c'è una linea con l'avviso acceso, resta collegato al flusso dei prezzi di Lighter.
+
+Dopo aver aggiunto delle variabili serve un **Redeploy**.
 
 ## Com'è fatta
 - `server/lighter.js` prepara, firma e invia gli ordini. `server/signer/` è il firmatario ufficiale di Lighter (pacchetto `lighter-ts` 1.1.3 di elliottech, Apache 2.0), controllato con la sua impronta a ogni avvio.

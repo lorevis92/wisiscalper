@@ -2,6 +2,10 @@
   "regions": ["hnd1"],
   "functions": {
     "api/trade.js": { "maxDuration": 60, "memory": 1024, "includeFiles": "server/signer/**" },
-    "api/candles.js": { "maxDuration": 15 }
-  }
+    "api/candles.js": { "maxDuration": 15 },
+    "api/alerts.js": { "maxDuration": 30 },
+    "api/watch.js": { "maxDuration": 200 }
+  },
+  "crons": [{ "path": "/api/watch", "schedule": "* * * * *" }],
+  "headers": [{ "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] }]
 }

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 import { paper, resetPaper } from '../lib/paper.js'
+import { tryRing } from '../lib/alerts.js'
+import { alertsApi, cloud } from '../lib/cloud.js'
+import { deviceId, disablePush, enablePush, isIOS, push, pushSupported } from '../lib/push.js'
 import { api } from '../lib/real.js'
 import { fmt } from '../lib/num.js'
 import { Ops, RealHistory, Sum } from './History.jsx'
@@ -34,6 +37,50 @@ function GlowMenu() {
       <p className="sub">Intensità</p>
       <div className="seg wide sk">{pick('glowPower', glowPower, [['soft', 'Leggera'], ['medium', 'Media'], ['strong', 'Forte']])}</div>
     </>}
+  </>
+}
+
+function AlertMenu() {
+  const code = useStore(settings, (s) => s.code)
+  const { state, error } = useStore(cloud, (s) => s)
+  const active = useStore(push, (s) => s.active)
+  const [info, setInfo] = useState(null)
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [say, setSay] = useState(null) // { text, bad }
+  useEffect(() => { if (code) alertsApi('status').then(setInfo).catch((e) => setSay({ text: e.message, bad: true })) }, [code])
+  const run = (job, done) => async (e) => {
+    e?.preventDefault()
+    setBusy(true); setSay(null)
+    try { await job(); if (done) setSay({ text: done }) } catch (x) { setSay({ text: x.message, bad: true }) }
+    setBusy(false)
+  }
+  const ready = info && !info.missing.length
+  const note = !pushSupported() ? (isIOS() ? 'Su iPhone servono iOS 16.4 o successivo e l\'app sulla schermata Home: in Safari tocca Condividi, "Aggiungi alla schermata Home", poi aprila da lì e torna qui.' : 'Questo browser non riceve notifiche.')
+    : info?.missing.length ? `Su Vercel manca: ${info.missing.join(', ')}.`
+    : active ? (info && !info.watching ? 'Notifiche attive, ma il controllo sul server non è ancora partito.' : 'Notifiche attive su questo dispositivo, anche ad app chiusa.')
+    : 'Attivale per ricevere gli avvisi anche ad app chiusa o telefono bloccato.'
+  return <>
+    <h2>Avvisi sulle linee</h2>
+    <div className="dist">
+      <Dist name="Vicino" id="alertNear" />
+      <small>Un avviso quando il prezzo arriva a questa distanza da un livello o da una linea di tendenza, da 0,01% a 5%. Un altro quando la tocca.</small>
+    </div>
+    {!code ? <form onSubmit={run(async () => { await alertsApi('status', {}, { code: typed }); settings.set({ code: typed }) })}>
+      <p className="note">Col codice dell'app i disegni si salvano anche online e puoi attivare le notifiche.</p>
+      <label>Codice dell'app<input type="password" autoComplete="current-password" value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
+      <button className="solid sk" disabled={!typed || busy}>{busy ? 'Controllo…' : 'Salva il codice'}</button>
+    </form> : <>
+      <div className="alert-acts">
+        {active ? <button className="solid sk" disabled={busy || !ready} onClick={run(() => alertsApi('test', { id: deviceId() }), 'Notifica inviata: arriva in pochi secondi.')}>Invia notifica di prova</button>
+          : <button className="solid sk" disabled={busy || !ready || !pushSupported()} onClick={run(() => enablePush(info.publicKey))}>Attiva le notifiche</button>}
+        <button className="ghost sk" onClick={tryRing}>Prova il suono</button>
+        {active && <button className="ghost sk" disabled={busy} onClick={run(disablePush)}>Disattiva</button>}
+      </div>
+      <p className="note">{note}</p>
+      <p className="note">{state === 'ok' ? 'Disegni salvati anche online.' : state === 'err' ? `Disegni salvati solo qui: ${error}.` : 'Salvataggio online in corso…'}</p>
+    </>}
+    {say && <p className={say.bad ? 'err' : 'note'}>{say.text}</p>}
   </>
 }
 
@@ -107,6 +154,8 @@ export default function Menu({ onClose }) {
           <button aria-pressed={!showLiq} onClick={() => settings.set({ showLiq: false })}>Off</button>
         </div>
         <p className="note">Una moneta su massimi e minimi non ancora presi, su tutti i grafici. Quelli alla pari sono uniti e contati: x2, x3…</p>
+
+        <AlertMenu />
 
         <GlowMenu />
 

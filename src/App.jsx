@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { startFeed, watch } from './lib/feed.js'
+import { alarms, startAlerts } from './lib/alerts.js'
 import { startPaper, syncPaper } from './lib/paper.js'
 import { connectReal, disconnectReal } from './lib/real.js'
 import { account, settings, toast, toasts, useStore } from './lib/store.js'
@@ -20,7 +21,7 @@ export default function App() {
   const inTrade = useStore(account, (a) => Object.keys(a.positions).length > 0)
 
   useEffect(() => {
-    if (!booted) { booted = true; startFeed(settings.get().symbol); startPaper() } else watch(symbol)
+    if (!booted) { booted = true; startFeed(settings.get().symbol); startPaper(); startAlerts() } else watch(symbol)
   }, [symbol])
 
   useEffect(() => {
@@ -67,5 +68,6 @@ export default function App() {
 
 function Toasts() {
   const list = useStore(toasts, (s) => s.list)
-  return <div className="toasts" role="status">{list.map((t) => <div key={t.id} className={`toast sk ${t.kind}`}>{t.text}</div>)}</div>
+  const rings = useStore(alarms, (s) => s.list)
+  return <div className="toasts" role="status">{rings.map((a) => <div key={a.key} className={`alarm ${a.kind}`}><b>{a.title}</b><span>{a.body}</span></div>)}{list.map((t) => <div key={t.id} className={`toast sk ${t.kind}`}>{t.text}</div>)}</div>
 }

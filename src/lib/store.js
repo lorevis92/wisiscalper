@@ -42,6 +42,10 @@ export const settings = persisted('wisiscalper_settings', {
   stopPlus: 0.05, // PAREGGIO+: % oltre l'entrata, in guadagno
   stopTight: 0.05, // distanza % di STRETTO dal prezzo
   stopWide: 0.15, // distanza % di LARGO dal prezzo
+  alertNear: 0.05, // avviso di avvicinamento: distanza % da un livello o da una linea di tendenza
+  nearAt: 0, // quando è stata cambiata, per la copia online
+  pushHint: false, // già detto dove si attivano le notifiche
+  device: null, // nome casuale di questo dispositivo, per le notifiche
   code: '',
 })
 // Prima OBD e POSITION erano per timeframe: se uno era acceso, ora è acceso ovunque.
