@@ -14,7 +14,7 @@ function Dist({ name, id, min = 0.01 }) {
 // Colori di partenza: verde e rosso del tema, come --green e --red in styles.css.
 const COLORS = { light: ['#00996A', '#E8352A'], dark: ['#12B981', '#FF4B3E'] }
 const GLOW_NOTE = {
-  stoch: 'Spenti tra 20 e 80, poi sempre più forti fino a 0 e a 100.',
+  stoch: 'Si accendono appena lo Stoch RSI entra in zona (20 o 80) e crescono fino a 0 e a 100.',
   pos: 'Guadagno o perdita: più cresce il ritorno sul margine, più luce. Senza posizione aperta restano spenti.',
   off: 'Nessuna luce. I colori restano nella lista dei timeframe.',
 }

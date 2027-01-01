@@ -8,6 +8,7 @@
 - PAREGGIO, PAREGGIO+, STRETTO e LARGO (`src/ui/Stops.jsx`, conti in `stopAt`) spostano lo stop con un tocco, senza conferma.
 - Stoch RSI dei timeframe: un solo calcolo al secondo in `src/lib/glow.js`, letto da lista, striscia (`src/ui/Timeframes.jsx`) e bordi luminosi (`src/ui/Glow.jsx`). I bordi animano solo l'opacità, per non pesare su prezzi e trascinamento.
 - Indicatori identici a RSI ALGO SYSTEM (`cryptonian-rsi`, in sola lettura), sui prezzi di Lighter: Stoch RSI e incrocio K/D in `src/lib/indicators.js`, EMA 200 e trend 4h in `src/lib/ema.js`. Stoch RSI a candela chiusa di partenza, o in tempo reale dal menu (`rsiMode`); il trend 4h è sempre a candela chiusa.
+- Segnali di RSI ALGO SYSTEM (`src/lib/signals.js` le regole, `src/ui/Signals.jsx` la grafica): confluenza parziale e zona di attenzione Long/Short, zona di attenzione su 1h, 4h e 1d, allineamento 0-100, bordi che si accendono all'ingresso in zona. Solo indicazioni, mai ordini; pesi e soglie non si cambiano da soli. L'1w si costruisce dall'1d (settimana da lunedì): Lighter non ce l'ha.
 - Pallini di entrata sui grafici (verde long, rosso short): `src/lib/entries.js`. In Reale orario e prezzo vengono dalle esecuzioni di Lighter (`history` con `only: 'fills'`).
 - OBD e POSITION (pulsanti sul grafico) e LIQUIDITY (On/Off nel menu, sezione "Liquidità", mai un pulsante sul grafico) valgono per tutti i timeframe. Regole e disegno di LIQUIDITY in `src/lib/liquidity.js`.
 - Percorso da tenere velocissimo: LONG o SHORT, margine, CONFERMA. Ogni campo resta com'era l'ultima volta.

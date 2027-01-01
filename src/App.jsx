@@ -41,7 +41,13 @@ export default function App() {
   // Colori scelti nel menu, per lista dei timeframe e bordi luminosi. Senza scelta valgono quelli del tema.
   useLayoutEffect(() => {
     const { style } = document.documentElement
-    for (const [name, v] of [['--low', colorLow], ['--high', colorHigh]]) v ? style.setProperty(name, v) : style.removeProperty(name)
+    for (const [name, v] of [['--low', colorLow], ['--high', colorHigh]]) {
+      // on-low e on-high: scritta leggibile sopra il colore pieno.
+      const light = v && [1, 3, 5].reduce((a, i, n) => a + parseInt(v.slice(i, i + 2), 16) * [0.3, 0.59, 0.11][n], 0) > 150
+      const on = name.replace('--', '--on-')
+      v ? style.setProperty(name, v) : style.removeProperty(name)
+      light ? style.setProperty(on, '#111111') : style.removeProperty(on)
+    }
   }, [colorLow, colorHigh])
 
   return (

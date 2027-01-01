@@ -22,8 +22,8 @@ async function page(symbol, base, end) {
 }
 async function loadBase(symbol, base) {
   let list = await page(symbol, base, Date.now())
-  // Il 3m si ricava dall'1m: serve il doppio di storico.
-  if (base === '1m' && list.length) list = [...(await page(symbol, base, list[0].time * 1000 - 1).catch(() => [])), ...list]
+  // Il 3m si ricava dall'1m e l'1w dall'1d: serve il doppio di storico.
+  if ((base === '1m' || base === '1d') && list.length) list = [...(await page(symbol, base, list[0].time * 1000 - 1).catch(() => [])), ...list]
   const map = new Map(list.map((c) => [c.time, c]))
   const old = data[`${symbol}:${base}`]?.list.at(-1)
   if (old && old.time >= (list.at(-1)?.time ?? 0)) map.set(old.time, old)
@@ -93,9 +93,9 @@ export function longCandles(symbol, tfId) {
 }
 function group(src, tf) {
   if (tf.sec === BASE_SEC[tf.base]) return src
-  const out = []
+  const out = [], shift = tf.shift || 0
   for (const c of src) {
-    const time = Math.floor(c.time / tf.sec) * tf.sec
+    const time = Math.floor((c.time - shift) / tf.sec) * tf.sec + shift
     const last = out.at(-1)
     if (last?.time === time) { last.high = Math.max(last.high, c.high); last.low = Math.min(last.low, c.low); last.close = c.close; last.volume += c.volume }
     else out.push({ ...c, time })

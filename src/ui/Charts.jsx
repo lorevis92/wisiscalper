@@ -7,6 +7,7 @@ import { entriesPrimitive, useEntries } from '../lib/entries.js'
 import { emaLine, emaNow } from '../lib/ema.js'
 import { rsiBars, stoch, watchStoch } from '../lib/glow.js'
 import { stochRsi } from '../lib/indicators.js'
+import { freshCross, zoneOf } from '../lib/signals.js'
 import { liquidityPrimitive, pools, swings } from '../lib/liquidity.js'
 import { obdPrimitive, orderBlocks } from '../lib/orderBlocks.js'
 import { setLevels } from '../lib/broker.js'
@@ -53,7 +54,7 @@ function FullChart({ symbol, tf, onClose }) {
     <div className="full" role="dialog" aria-modal="true" aria-label={`Grafico ${symbol} ${tf.id}`}>
       <header>
         <h3>{symbol} {tf.id}</h3>
-        <Countdown sec={tf.sec} />
+        <Countdown tf={tf} />
         {pos
           ? <div className="full-pnl"><b className={now >= 0 ? 'g' : 'r'}>{usd(now)}</b><small>allo stop {pos.sl == null ? '—' : usd(pnlAt(pos, pos.sl))}</small></div>
           : <div className="full-pnl"><span>{fmt(px.last, MARKETS[symbol].pd)}</span></div>}
@@ -69,15 +70,16 @@ function FullChart({ symbol, tf, onClose }) {
 // K, D e l'ultimo incrocio (nelle ultime 3 candele).
 function Reading({ symbol, tf }) {
   const s = useStore(stoch, (x) => (x.symbol === symbol ? x.read[tf] : null))
-  const c = s?.cross
+  const c = s?.cross, zone = zoneOf(s?.k)
   return <div className="read">
     <span>K <b>{kText(s?.k)}</b></span><span className="rd">D <b>{kText(s?.d)}</b></span>
+    {zone && <span className={`zone ${zone}`}>{zone === 'low' ? 'Ipervenduto' : 'Ipercomprato'}</span>}
     {c && <span className={`cross ${c.up ? 'up' : 'down'}`}>{c.up ? '↑ K sopra D' : '↓ K sotto D'}</span>}
   </div>
 }
 // Due respiri di luce dorata quando K incrocia D dentro la zona, sulla candela attuale o su quella prima.
 function Pulse({ symbol, tf }) {
-  const on = useStore(stoch, (x) => { const c = x.symbol === symbol && x.read[tf]?.cross; return !!c && c.inZone && c.ago <= 1 })
+  const on = useStore(stoch, (x) => x.symbol === symbol && freshCross(x.read[tf]))
   return on ? <i className="pulse" /> : null
 }
 
@@ -260,7 +262,7 @@ function Chart({ symbol, tf, full, onFull }) {
         <Glow symbol={symbol} tf={tf.id} />
         <Pulse symbol={symbol} tf={tf.id} />
         <i className="tape" />
-        <div className="card-head"><h3>{tf.id}</h3><Countdown sec={tf.sec} />
+        <div className="card-head"><h3>{tf.id}</h3><Countdown tf={tf} />
           <button className="zoom" onClick={onFull} aria-label={`Apri il grafico ${tf.id} a tutto schermo`}>
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9.5 2H14V6.5 M14 2L9 7 M6.5 14H2V9.5 M2 14L7 9" /></svg>
           </button>
@@ -285,12 +287,12 @@ function Chart({ symbol, tf, full, onFull }) {
   )
 }
 
-function Countdown({ sec }) {
+function Countdown({ tf: { sec, shift = 0 } }) {
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
-  const left = sec - (Math.floor(Date.now() / 1000) % sec)
-  const h = Math.floor(left / 3600), mm = String(Math.floor((left % 3600) / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0')
-  return <span className="count" title="Alla prossima candela">{h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`}</span>
+  const left = sec - ((Math.floor(Date.now() / 1000) - shift) % sec)
+  const g = Math.floor(left / 86400), h = Math.floor((left % 86400) / 3600), mm = String(Math.floor((left % 3600) / 60)).padStart(2, '0'), ss = String(left % 60).padStart(2, '0')
+  return <span className="count" title="Alla prossima candela">{g ? `${g}g ` : ''}{g || h ? `${h}:${mm}:${ss}` : `${mm}:${ss}`}</span>
 }
 
 // Linee senza scritte: entrata tratteggiata, TP con la corona, SL con la X. Si trascinano dalla corona e dalla X;

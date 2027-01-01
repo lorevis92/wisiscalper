@@ -1,4 +1,5 @@
-import { posSignal, stoch, stochSignal } from '../lib/glow.js'
+import { posSignal, stoch } from '../lib/glow.js'
+import { ringSignal } from '../lib/signals.js'
 import { account, live, settings, useStore } from '../lib/store.js'
 
 const POWER = { soft: 0.45, medium: 0.72, strong: 1 }
@@ -10,7 +11,7 @@ export default function Glow({ symbol, tf }) {
   return by === 'off' ? null : by === 'pos' ? <ByPosition symbol={symbol} /> : <ByStoch symbol={symbol} tf={tf} />
 }
 function ByStoch({ symbol, tf }) {
-  return <Light v={useStore(stoch, (s) => (s.symbol === symbol ? step(stochSignal(s.k[tf])) : 0))} />
+  return <Light v={useStore(stoch, (s) => (s.symbol === symbol ? step(ringSignal(s.k[tf])) : 0))} />
 }
 function ByPosition({ symbol }) {
   const pos = useStore(account, (a) => a.positions[symbol])

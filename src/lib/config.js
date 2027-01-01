@@ -6,7 +6,8 @@ export const MARKETS = {
 export const SYMBOLS = Object.keys(MARKETS)
 export const symbolOf = (id) => SYMBOLS.find((s) => MARKETS[s].id === Number(id))
 
-// base = candele native di Lighter da cui si costruisce il timeframe (3m e 45m non esistono su Lighter).
+// base = candele native di Lighter da cui si costruisce il timeframe (3m, 45m e 1w non esistono su Lighter).
+// shift = quando iniziano le candele rispetto al 1970: la settimana parte di lunedì.
 export const TFS = [
   { id: '1m', sec: 60, base: '1m' },
   { id: '3m', sec: 180, base: '1m' },
@@ -16,6 +17,7 @@ export const TFS = [
   { id: '1h', sec: 3600, base: '1h' },
   { id: '4h', sec: 14400, base: '4h' },
   { id: '1d', sec: 86400, base: '1d' },
+  { id: '1w', sec: 604800, base: '1d', shift: 345600 },
 ]
 export const BASES = [...new Set(TFS.map((t) => t.base))]
 export const BASE_SEC = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600, '4h': 14400, '1d': 86400 }
