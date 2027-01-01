@@ -62,7 +62,7 @@ export function liquidityPrimitive(colors) {
   let chart = null, series = null, request = null, groups = [], offset = 0
   const coin = (ctx, x, y) => {
     ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fillStyle = '#F4BA24'; ctx.fill()
-    ctx.lineWidth = 1; ctx.strokeStyle = '#111111'; ctx.stroke()
+    ctx.lineWidth = 0.75; ctx.strokeStyle = '#111111'; ctx.stroke()
     ctx.beginPath(); ctx.arc(x, y, R - 2.2, 0, 7); ctx.lineWidth = 0.7; ctx.strokeStyle = 'rgba(17,17,17,.4)'; ctx.stroke()
   }
   const draw = (target, front) => {
@@ -77,7 +77,7 @@ export function liquidityPrimitive(colors) {
         if (n > 1 && !front) {
           ctx.beginPath()
           pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
-          ctx.lineWidth = Math.min(3, 0.25 + n * 0.5); ctx.globalAlpha = Math.min(1, 0.5 + n * 0.15)
+          ctx.lineWidth = Math.min(1.5, 0.5 + n * 0.2); ctx.globalAlpha = Math.min(0.85, 0.4 + n * 0.1)
           ctx.strokeStyle = colors.coinLine; ctx.stroke(); ctx.globalAlpha = 1
         }
         // Il mucchietto sta sul punto più recente: alla sua destra, oltre il livello, non ci sono candele.

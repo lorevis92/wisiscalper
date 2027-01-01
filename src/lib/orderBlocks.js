@@ -57,7 +57,7 @@ export function obdPrimitive(colors) {
     const ts = chart.timeScale()
     target.useBitmapCoordinateSpace(({ context: ctx, bitmapSize, horizontalPixelRatio: hr, verticalPixelRatio: vr }) => {
       const half = ts.options().barSpacing / 2
-      const px = Math.max(1, Math.round(hr)), py = Math.max(1, Math.round(vr))
+      const px = Math.max(1, Math.round(hr)), py = Math.max(1, Math.floor(vr / 2)) // linea di metà: un filo
       for (const z of visibleBlocks(res, to)) {
         const x = ts.logicalToCoordinate(z.i - offset)
         const y1 = series.priceToCoordinate(z.top), y2 = series.priceToCoordinate(z.bottom), ym = series.priceToCoordinate(z.mid)
@@ -66,7 +66,7 @@ export function obdPrimitive(colors) {
         const top = Math.round(y1 * vr), h = Math.max(1, Math.round((y2 - y1) * vr))
         if (w <= 0) continue
         const color = z.side === 'support' ? colors.up : colors.down
-        ctx.fillStyle = `${color}24`
+        ctx.fillStyle = `${color}1C`
         ctx.fillRect(left, top, w, h)
         ctx.fillStyle = `${colors.muted}66`
         ctx.fillRect(left, Math.round(ym * vr), w, py)

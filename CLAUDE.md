@@ -1,7 +1,7 @@
 # WisiScalper: regole del progetto
 
 - App personale di Lorenzo per scalping su BTC ed ETH su Lighter. Testi in italiano, numeri all'italiana. Telefono prima di tutto (390 px).
-- Stile WiSiVERSE (`src/styles.css`, chiaro e scuro): carta #FFFFFF, inchiostro #111111, rosso #E8352A, verde #00996A, oro #F4BA24. Permanent Marker per titoli e guadagno attuale, Barlow Condensed per testi e pulsanti, DM Mono per gli altri numeri. Bordi a mano (classe `sk`), nastro (`tape`), polaroid. Immagini in `public/art`.
+- Stile WiSiVERSE (`src/styles.css`, chiaro e scuro): carta #FFFFFF, inchiostro #111111, rosso #E8352A, verde #00996A, oro #F4BA24. Permanent Marker per titoli e guadagno attuale, Barlow Condensed per testi e pulsanti, DM Mono per gli altri numeri. Gerarchia dei tratti: bordo a mano pieno solo su titolo, LONG/SHORT e posizione aperta; il resto (`sk`) ha un bordo appena accennato e la profondità viene da pieni trasparenti e ombre morbide (`--edge`, `--fill`, `--card`, `--lift`). Sui grafici i dati sono linee sottili; entrata, SL e TP restano le più evidenti. Nastro (`tape`), polaroid. Immagini in `public/art`.
 - Il saldo in testata è oro in Prova e rosso in Reale: devono restare ben diversi.
 - Le linee di posizione sui grafici non hanno scritte né numeri: i valori stanno nel riquadro in alto. Solo mentre si trascina SL o TP il valore compare accanto al dito.
 - Storico del Reale: `history` in `server/lighter.js` legge da Lighter, `src/lib/history.js` ricostruisce le operazioni. Un dato che manca è "—", mai stimato.

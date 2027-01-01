@@ -97,10 +97,10 @@ function Chart({ symbol, tf, full, onFull }) {
   const m = MARKETS[symbol]
 
   useEffect(() => {
-    const c = { text: css('--text2'), line: css('--grid'), up: css('--green'), down: css('--red'), fg: css('--ink'), muted: css('--muted'), coinLine: css('--coin-line'), bg: css('--bg') }
+    const c = { text: css('--text2'), line: css('--grid'), up: css('--green'), down: css('--red'), fg: css('--ink'), muted: css('--muted'), coinLine: css('--coin-line'), bg: css(full ? '--bg' : '--card') }
     const chart = createChart(box.current, {
       autoSize: true,
-      layout: { background: { color: 'transparent' }, textColor: c.text, fontFamily: "'DM Mono', monospace", fontSize: 10, attributionLogo: false, panes: { separatorColor: c.fg, enableResize: false } },
+      layout: { background: { color: 'transparent' }, textColor: c.text, fontFamily: "'DM Mono', monospace", fontSize: 10, attributionLogo: false, panes: { separatorColor: css('--edge'), enableResize: false } },
       grid: { vertLines: { visible: false }, horzLines: { color: c.line } },
       rightPriceScale: { borderVisible: false, minimumWidth: 62 },
       timeScale: { borderVisible: false, timeVisible: tf.sec < 86400, rightOffset: 6, barSpacing: 7, tickMarkFormatter: (t, type) => (type < 3 ? ddmm(t) : hhmm(t)) },
@@ -111,9 +111,11 @@ function Chart({ symbol, tf, full, onFull }) {
       handleScale: { axisPressedMouseMove: { time: true, price: !!full } },
     })
     // EMA 200: aggiunta prima delle candele, così resta dietro. La scala segue solo le candele.
-    const ema = chart.addSeries(LineSeries, { color: css('--gold'), lineWidth: 2, priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, priceFormat: { type: 'custom', minMove: 10 ** -m.pd, formatter: (p) => fmt(p, m.pd) }, autoscaleInfoProvider: () => null })
+    const ema = chart.addSeries(LineSeries, { color: css('--ema'), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: { type: 'custom', minMove: 10 ** -m.pd, formatter: (p) => fmt(p, m.pd) }, autoscaleInfoProvider: () => null })
+    // La linea è trasparente: l'etichetta sulla scala è a parte, così resta piena e leggibile.
+    const emaTag = ema.createPriceLine({ price: 0, lineVisible: false, axisLabelVisible: false, axisLabelColor: css('--gold'), axisLabelTextColor: '#111111' })
     const price = chart.addSeries(CandlestickSeries, {
-      upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down, borderVisible: false,
+      upColor: c.up, downColor: c.down, wickUpColor: c.up, wickDownColor: c.down, borderVisible: false, priceLineStyle: LineStyle.Dotted,
       priceFormat: { type: 'custom', minMove: 10 ** -m.pd, formatter: (p) => fmt(p, m.pd) },
       // Con "Position" attivo la scala si allarga per far entrare entrata, SL e TP, senza schiacciare le candele.
       autoscaleInfoProvider: (orig) => {
@@ -128,9 +130,9 @@ function Chart({ symbol, tf, full, onFull }) {
     })
     price.priceScale().applyOptions({ scaleMargins: { top: 0.14, bottom: 0.1 } })
     const osc = { priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: { type: 'custom', minMove: 1, formatter: (v) => String(Math.round(v)) }, autoscaleInfoProvider: () => ({ priceRange: { minValue: 0, maxValue: 100 } }) }
-    const d = chart.addSeries(LineSeries, { ...osc, color: c.muted, lineWidth: 1 }, 1)
-    const k = chart.addSeries(LineSeries, { ...osc, color: c.fg, lineWidth: 2, lastValueVisible: true }, 1)
-    for (const v of [STOCH.high, STOCH.low]) k.createPriceLine({ price: v, color: v === STOCH.high ? c.down : c.up, lineStyle: LineStyle.Dotted, lineWidth: 1, axisLabelVisible: false })
+    const d = chart.addSeries(LineSeries, { ...osc, color: `${c.muted}B0`, lineWidth: 1 }, 1)
+    const k = chart.addSeries(LineSeries, { ...osc, color: c.fg, lineWidth: 1.25, lastValueVisible: true }, 1)
+    for (const v of [STOCH.high, STOCH.low]) k.createPriceLine({ price: v, color: `${v === STOCH.high ? c.down : c.up}80`, lineStyle: LineStyle.Dotted, lineWidth: 1, axisLabelVisible: false })
     chart.panes()[0].setStretchFactor(3)
     chart.panes()[1].setStretchFactor(1)
     api.current = { chart, price, levels: null }
@@ -205,6 +207,7 @@ function Chart({ symbol, tf, full, onFull }) {
         emaKey = e.key
         ema.setData(list.map((x) => { const value = x === last ? emaValue : e.at.get(x.time); return value == null ? { time: x.time } : { time: x.time, value } }))
       } else ema.update({ time: last.time, value: emaValue })
+      emaTag.applyOptions({ price: emaValue ?? 0, axisLabelVisible: emaValue != null })
       placeEdge()
     }
 
