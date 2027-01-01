@@ -1,8 +1,8 @@
 // Reale: gli ordini passano da /api/trade (la chiave resta su Vercel), posizioni e ordini arrivano in diretta da Lighter.
 import { MARKETS, symbolOf } from './config.js'
 import { liquidation } from './calc.js'
-import { buildHistory } from './history.js'
-import { account, liquidated, live, persisted, settings, toast } from './store.js'
+import { buildHistory, entriesOf } from './history.js'
+import { account, entries, liquidated, live, persisted, settings, toast } from './store.js'
 import { ws } from './ws.js'
 
 const meta = persisted('wisiscalper_real', { opened: {} }) // quando è stata aperta ogni posizione, per il segno sul grafico
@@ -33,7 +33,45 @@ export async function loadHistory(older) {
     if (cursors.fills === '' || shown(p).length >= had + 8) break
   }
   past = p
+  addFills(p.account, p.fills)
   return { list: shown(p), more: p.cursors.fills !== '' }
+}
+
+// Entrate per i pallini sui grafici. All'inizio fino a 10 pagine di esecuzioni, distanziate (il limite è 60 richieste al minuto);
+// poi, quando una posizione cambia, solo quelle nuove. Se non arrivano mancano i pallini, tutto il resto funziona.
+let fills = new Map(), complete = false, turn = 0, later = null, seen = ''
+function addFills(id, rows) {
+  const before = fills.size
+  for (const f of rows) fills.set(String(f.trade_id_str ?? f.trade_id), f)
+  if (fills.size > before) entries.set({ list: entriesOf({ account: id, fills: [...fills.values()] }) })
+  return fills.size - before
+}
+async function readEntries(tries = 3) {
+  const mine = ++turn
+  try {
+    let cursor
+    for (let i = 0; i < 10 && cursor !== ''; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 2000))
+      if (mine !== turn) return
+      const r = await api('history', { only: 'fills', cursors: cursor ? { fills: cursor } : {} })
+      if (mine !== turn) return
+      if (addFills(r.account, r.fills) < r.fills.length && complete) return // si è arrivati a quelle già lette
+      cursor = r.cursors.fills
+    }
+    complete = true
+  } catch { if (mine === turn && tries > 1) later = setTimeout(() => readEntries(tries - 1), 30000) }
+}
+function watchEntries(positions) {
+  const now = Object.values(positions).map((p) => [p.symbol, p.side, p.entry].join(':')).sort().join()
+  if (now === seen) return
+  seen = now
+  clearTimeout(later)
+  later = setTimeout(readEntries, 3000) // il tempo che Lighter registri l'esecuzione
+}
+function forgetEntries() {
+  turn++; clearTimeout(later)
+  fills = new Map(); complete = false; seen = ''
+  entries.set({ list: [] })
 }
 
 const EXITS = { 'stop-loss': 'sl', 'stop-loss-limit': 'sl', 'take-profit': 'tp', 'take-profit-limit': 'tp' }
@@ -67,6 +105,7 @@ function build() {
     toast(`Liquidata · ${s}`, 'loss', 9000)
   }
   account.set({ positions, balance, equity })
+  if (acc != null) watchEntries(positions)
 }
 // Lighter non dice perché una posizione sparisce: se poco prima il mark price era alla liquidazione, è stata liquidata.
 const atLiq = {} // symbol -> ultima volta che il mark price era lì
@@ -107,10 +146,13 @@ export async function connectReal(code) {
   ws.subscribe(`account_all_orders/${acc}`, s.token)
   timer = setInterval(() => auth().catch(() => {}), 45 * 60000) // il permesso di lettura dura un'ora
   build()
+  clearTimeout(later)
+  later = setTimeout(readEntries, 1500)
 }
 export function disconnectReal() {
   clearInterval(timer)
   if (acc != null) for (const c of ['account_all_positions', 'user_stats', 'account_all_orders']) ws.unsubscribe(`${c}/${acc}`)
+  forgetEntries()
   acc = null; raw = {}; orders = {}; balance = null; equity = null
 }
 

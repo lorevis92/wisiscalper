@@ -62,6 +62,8 @@ export const ticket = persisted('wisiscalper_ticket', {
 // Dati che cambiano di continuo.
 export const live = createStore({ px: {}, conn: 'off' }) // px[symbol] = {last, mark, bid, ask, change}
 export const account = createStore({ positions: {}, balance: null, equity: null, busy: null })
+// Entrate in Reale ricavate dalle esecuzioni di Lighter, per i pallini sui grafici.
+export const entries = createStore({ list: [] })
 // Livello che si sta trascinando sul grafico: in alto si vede subito quanto vale.
 export const dragging = createStore({ symbol: null, kind: null, price: null })
 // Ultima liquidazione non ancora vista, per modalità e coin.

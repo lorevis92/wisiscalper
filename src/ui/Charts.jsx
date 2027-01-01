@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { CandlestickSeries, createChart, LineSeries, LineStyle } from 'lightweight-charts'
 import { MARKETS, STOCH, TFS } from '../lib/config.js'
 import { candles, loadOlder, longCandles, onCandles } from '../lib/feed.js'
+import { entriesPrimitive, useEntries } from '../lib/entries.js'
 import { emaLine, emaNow } from '../lib/ema.js'
 import { rsiBars, stoch, watchStoch } from '../lib/glow.js'
 import { stochRsi } from '../lib/indicators.js'
@@ -91,11 +92,12 @@ function Chart({ symbol, tf, full, onFull }) {
   const on = useStore(settings, (s) => s.showPos)
   const obd = useStore(settings, (s) => s.showObd)
   const liq = useStore(settings, (s) => s.showLiq)
+  const entered = useEntries(symbol)
   const rsiMode = useStore(settings, (s) => s.rsiMode)
   const m = MARKETS[symbol]
 
   useEffect(() => {
-    const c = { text: css('--text2'), line: css('--grid'), up: css('--green'), down: css('--red'), fg: css('--ink'), muted: css('--muted'), coinLine: css('--coin-line') }
+    const c = { text: css('--text2'), line: css('--grid'), up: css('--green'), down: css('--red'), fg: css('--ink'), muted: css('--muted'), coinLine: css('--coin-line'), bg: css('--bg') }
     const chart = createChart(box.current, {
       autoSize: true,
       layout: { background: { color: 'transparent' }, textColor: c.text, fontFamily: "'DM Mono', monospace", fontSize: 10, attributionLogo: false, panes: { separatorColor: c.fg, enableResize: false } },
@@ -158,6 +160,10 @@ function Chart({ symbol, tf, full, onFull }) {
     }
     api.current.drawObd = drawObd
 
+    const dots = entriesPrimitive(c)
+    price.attachPrimitive(dots)
+    api.current.dots = dots
+
     // LIQUIDITY: i punti si ricalcolano quando chiude una candela; a ogni prezzo si tolgono solo quelli appena presi.
     const coins = liquidityPrimitive(c)
     price.attachPrimitive(coins)
@@ -206,6 +212,7 @@ function Chart({ symbol, tf, full, onFull }) {
     const draw = (all) => {
       const list = source()
       if (!list.length) return
+      dots.bars(list)
       // Anche la candela appena chiusa può ricevere un ultimo ritocco: in quel caso si ridisegna tutto.
       const whole = all || list.at(-1).time !== lastTime || list[0].time !== firstTime || list.at(-2)?.close !== lastClose
       const live = settings.get().rsiMode === 'live'
@@ -233,6 +240,7 @@ function Chart({ symbol, tf, full, onFull }) {
 
   useEffect(() => { api.current?.drawObd() }, [obd])
   useEffect(() => { api.current?.drawLiq() }, [liq])
+  useEffect(() => { api.current?.dots.set(entered) }, [entered])
   useEffect(() => { api.current?.draw(true) }, [rsiMode])
 
   const visible = !!(on && pos)

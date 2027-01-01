@@ -89,7 +89,8 @@ button:disabled { cursor: default; }
 .position > .tape { left: 20px; top: -8px; transform: rotate(5deg); }
 .info { flex: 1; min-width: 0; }
 .pos-tag { display: flex; justify-content: space-between; font: 700 14px 'Barlow', sans-serif; letter-spacing: .08em; color: var(--text2); }
-.pcts { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; margin-bottom: 3px; font-size: 13px; color: var(--text2); white-space: nowrap; } .pcts b { font: 500 14px var(--mono); letter-spacing: -.04em; }
+.pos-now { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; } .pos-now > span { font-size: 12.5px; line-height: 1.15; color: var(--text2); white-space: nowrap; } .pos-now b { display: block; font: 500 16px/1.2 var(--mono); letter-spacing: -.04em; }
+.pcts { margin-bottom: 3px; font-size: 13px; color: var(--text2); white-space: nowrap; } .pcts b { font: 500 14px var(--mono); letter-spacing: -.04em; }
 .pos-pnl { font: 400 34px/1.15 var(--marker); white-space: nowrap; } .pos-pnl.long-n { font-size: 27px; line-height: 39px; }
 .ends { display: flex; justify-content: space-between; gap: 6px; margin: 1px 0 7px; }
 .ends > * { text-align: left; white-space: nowrap; position: relative; }

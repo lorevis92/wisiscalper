@@ -251,7 +251,8 @@ export async function authToken() {
 
 // Una pagina di storico: 100 esecuzioni, più gli ordini (per sapere come si è chiusa) e il funding dello stesso periodo.
 // cursors: { fills, orders, funding }; assente = dall'inizio, '' = finito. Sola lettura.
-export async function history({ cursors = {} }) {
+// only 'fills' = solo le esecuzioni, una richiesta sola: serve ai pallini di entrata sui grafici.
+export async function history({ cursors = {}, only }) {
   const c = config()
   const authorization = await authToken()
   const page = async (path, key, cursor) => {
@@ -275,7 +276,7 @@ export async function history({ cursors = {} }) {
     } catch { return { rows, cursor, failed: true } } // quel dato resta "—", lo storico si vede lo stesso
   }
   const none = { rows: [], cursor: undefined }
-  const [orders, funding] = fills.rows.length ? await Promise.all([
+  const [orders, funding] = fills.rows.length && only !== 'fills' ? await Promise.all([
     cover('accountInactiveOrders?market_type=perp', 'orders', cursors.orders, (o) => o.updated_at || o.timestamp),
     cover('positionFunding?side=all', 'position_fundings', cursors.funding, (x) => x.timestamp),
   ]) : [none, none]

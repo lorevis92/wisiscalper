@@ -72,11 +72,10 @@ function PositionBar({ pos, edit, onEdit }) {
       <Photo mood={!Number.isFinite(now) ? 'idle' : now >= 0 ? 'profit' : 'loss'} />
       <div className="info">
         <div className="pos-tag">{pos.side === 1 ? 'LONG' : 'SHORT'} {pos.lev}x, {pos.symbol}</div>
-        <div className={`pos-pnl ${now >= 0 ? 'g' : 'r'} ${money.length > 10 ? 'long-n' : ''}`}>{money}</div>
-        <div className="pcts">
-          <span>margine <b className={onMargin >= 0 ? 'g' : 'r'}>{pct(onMargin)}</b></span>
-          <span>prezzo {pos.symbol} <b className={asset >= 0 ? 'g' : 'r'}>{pct(asset)}</b></span>
+        <div className="pos-now"><div className={`pos-pnl ${now >= 0 ? 'g' : 'r'} ${money.length > 10 ? 'long-n' : ''}`}>{money}</div>
+          <span>prezzo {pos.symbol}<b className={asset >= 0 ? 'g' : 'r'}>{pct(asset)}</b></span>
         </div>
+        <div className="pcts">margine <b className={onMargin >= 0 ? 'g' : 'r'}>{pct(onMargin)}</b></div>
         <div className="ends">
           <button className={edit === 'sl' ? 'on' : ''} onClick={() => onEdit('sl')}>
             <span>allo stop</span>{sl == null ? <b className="r">metti</b> : <b className={pnlAt(pos, sl) >= 0 ? 'g' : 'r'}>{short(pnlAt(pos, sl))}</b>}

@@ -11,8 +11,8 @@ function howOf(fill, id, orders) {
   return type.startsWith('stop-loss') ? 'Stop loss' : type.startsWith('take-profit') ? 'Take profit' : HOW[type] || 'A mano'
 }
 
-// fills, orders, funding: come arrivano da Lighter. fundingFrom: da quando (ms) il funding è completo; null = non disponibile.
-export function buildHistory({ account, fills, orders, funding, fundingFrom }) {
+// Ripercorre le esecuzioni: operazioni chiuse (done) e ancora aperte (open, per mercato).
+function replay({ account, fills, orders = [] }) {
   const types = new Map(orders.flatMap((o) => [[String(o.order_id ?? o.order_index), o.type], [String(o.order_index), o.type]]))
   const list = [...new Map(fills.map((f) => [String(f.trade_id_str ?? f.trade_id), f])).values()].sort((a, b) => a.trade_id - b.trade_id)
   const open = {}, done = []
@@ -51,6 +51,18 @@ export function buildHistory({ account, fills, orders, funding, fundingFrom }) {
     if (op) op.size = Math.round((before + dir * size) * 1e9) / 1e9
     open[m] = op
   }
+  return { open, done }
+}
+// Entrate di tutte le operazioni, chiuse e aperta: orario della prima esecuzione, prezzo medio. Solo se l'apertura è tra i dati.
+export function entriesOf(data) {
+  const { open, done } = replay(data)
+  const point = (o, isOpen) => ({ symbol: o.symbol, side: o.side, entry: o.openQuote / o.openQty, at: o.openedAt, open: isOpen })
+  return [...done.map((o) => point(o, false)), ...Object.values(open).filter(Boolean).map((o) => point(o, true))].filter((e) => e.at)
+}
+
+// fills, orders, funding: come arrivano da Lighter. fundingFrom: da quando (ms) il funding è completo; null = non disponibile.
+export function buildHistory({ account, fills, orders, funding, fundingFrom }) {
+  const { done } = replay({ account, fills, orders })
   return done.reverse().map((o) => ({
     id: o.id, symbol: o.symbol, side: o.side, lev: o.lev, margin: o.margin, qty: o.openQty, entry: o.openQuote / o.openQty, exit: o.closeQuote / o.closeQty,
     openedAt: o.openedAt, at: o.at, pnl: o.pnl, partial: o.partial,
