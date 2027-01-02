@@ -129,7 +129,7 @@ function Chart({ symbol, tf, full, onFull }) {
       // Nella pagina un gesto che parte in verticale scorre la pagina; a tutto schermo muove il grafico e si può tirare anche la
       // scala dei prezzi. Il resto del movimento è in lib/gestures.js.
       handleScroll: { vertTouchDrag: !!full },
-      handleScale: { axisPressedMouseMove: { time: true, price: !!full }, pinch: false },
+      handleScale: { axisPressedMouseMove: { time: true, price: !!full }, pinch: false, mouseWheel: false },
     })
     // EMA 200: aggiunta prima delle candele, così resta dietro. La scala segue solo le candele.
     const ema = chart.addSeries(LineSeries, { color: css('--ema'), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: { type: 'custom', minMove: 10 ** -m.pd, formatter: (p) => fmt(p, m.pd) }, autoscaleInfoProvider: () => null })
