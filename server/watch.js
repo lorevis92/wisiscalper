@@ -42,14 +42,14 @@ export async function watch() {
     const here = await redis('MGET', ...to.map((s) => KEY.here(s.id))).catch(() => [])
     const { title, body } = wording(symbol, f)
     const late = sec() - f.t > 90 ? ` (alle ${clock(f.t)})` : ''
-    sent += await sendTo(to.filter((_, i) => !here[i]), { title, body: body + late, tag: `wisi-${f.d.id}`, url: `/?s=${symbol}${f.d.tf ? `&tf=${f.d.tf}` : ''}` })
+    sent += await sendTo(to.filter((_, i) => !here[i]), { title, body: body + late, tag: `wisi-${f.d.id}${f.kind === 'break' ? '-b' : ''}`, url: `/?s=${symbol}${f.d.tf ? `&tf=${f.d.tf}` : ''}` })
   }
   function handle(symbol, bars) {
     const r = track(seen[symbol], bars, sec())
     let changed = !seen[symbol]
     seen[symbol] = r.seen
     for (const step of r.steps) {
-      const s = scan(withAlert(doc[symbol]), states, step, doc.near)
+      const s = scan(doc[symbol], states, step, doc.near, doc.brk)
       changed ||= s.changed
       for (const f of s.fires) { const j = announce(symbol, f).catch((e) => console.error('avviso', e.message)).finally(() => jobs.delete(j)); jobs.add(j) }
     }

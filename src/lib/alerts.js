@@ -17,14 +17,16 @@ const shown = () => document.visibilityState === 'visible'
 function check(symbol) {
   const px = live.get().px[symbol]?.last
   if (!(px > 0)) return
-  const now = Date.now() / 1000, minute = Math.floor(now / 60) * 60, old = seen[symbol], bar = minuteCandles(symbol).at(-1)
+  const now = Date.now() / 1000, minute = Math.floor(now / 60) * 60, old = seen[symbol], all = minuteCandles(symbol), bar = all.at(-1)
   // Le candele arrivano solo per la coin aperta: per l'altra basta il prezzo.
   const b = bar?.time === minute ? { ...bar, high: Math.max(bar.high, px), low: Math.min(bar.low, px), close: px } : { time: minute, high: px, low: px, close: px }
   if (old && old.px === px && old.time === b.time && old.high >= b.high && old.low <= b.low) return
-  const r = track(old, [b], now)
+  // Con la candela nuova si riguarda anche quella appena chiusa, che può aver avuto un ultimo ritocco.
+  const before = all.at(-2)
+  const r = track(old, bar?.time === minute && old && before?.time === old.time ? [before, b] : [b], now)
   seen[symbol] = r.seen
-  const lines = withAlert(drawings.get()[symbol])
-  for (const step of r.steps) for (const f of scan(lines, states, step, settings.get().alertNear).fires) tell(f.kind, f.d.id, wording(symbol, f))
+  const list = drawings.get()[symbol], { alertNear, breakMin } = settings.get()
+  for (const step of r.steps) for (const f of scan(list, states, step, alertNear, breakMin).fires) tell(f.kind === 'break' ? (f.up ? 'up' : 'down') : f.kind, f.kind === 'break' ? `${f.d.id}-b` : f.d.id, wording(symbol, f))
 }
 
 let audio = null
@@ -37,12 +39,17 @@ function unlock(force) {
     if (audio.state !== 'running') audio.resume().catch(() => {})
   } catch { /* audio non disponibile */ }
 }
+// Vicino, tocco, e breakout verso l'alto o il basso: si riconoscono a orecchio.
+const NOTES = {
+  near: [[784, 0], [988, 0.18]], touch: [[880, 0], [1175, 0.16], [1568, 0.32], [1568, 0.56]],
+  up: [[587, 0], [880, 0.14], [1319, 0.28], [1760, 0.42]], down: [[1760, 0], [1319, 0.14], [880, 0.28], [587, 0.42]],
+}
 function ring(kind) {
   if (!audio) return
-  const play = () => (kind === 'touch' ? [[880, 0], [1175, 0.16], [1568, 0.32], [1568, 0.56]] : [[784, 0], [988, 0.18]]).forEach(([f, t]) => {
+  const play = () => NOTES[kind].forEach(([f, t]) => {
     const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + 0.02 + t
     o.type = 'triangle'; o.frequency.value = f
-    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(kind === 'touch' ? 0.5 : 0.3, at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3)
+    g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(kind === 'near' ? 0.3 : 0.5, at + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3)
     o.connect(g).connect(audio.destination); o.start(at); o.stop(at + 0.32)
   })
   if (audio.state === 'running') play()
@@ -51,9 +58,9 @@ function ring(kind) {
 function tell(kind, id, { title, body }) {
   const key = `${id}:${Date.now()}`
   alarms.set((s) => ({ list: [...s.list.filter((a) => a.id !== id).slice(-1), { key, id, kind, title, body }] }))
-  setTimeout(() => alarms.set((s) => ({ list: s.list.filter((a) => a.key !== key) })), kind === 'touch' ? 10000 : 7000)
+  setTimeout(() => alarms.set((s) => ({ list: s.list.filter((a) => a.key !== key) })), kind === 'near' ? 7000 : 10000)
   ring(kind)
-  try { navigator.vibrate?.(kind === 'touch' ? [200, 90, 200, 90, 350] : [140, 90, 140]) } catch { /* senza vibrazione */ }
+  try { navigator.vibrate?.(kind === 'near' ? [140, 90, 140] : [200, 90, 200, 90, 350]) } catch { /* senza vibrazione */ }
 }
 export function tryRing() { unlock(true); tell('touch', 'prova', { title: 'Avviso di prova', body: 'Così ti avviso ad app aperta' }) }
 

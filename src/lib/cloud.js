@@ -16,7 +16,7 @@ export async function alertsApi(action, body = {}, { code = settings.get().code,
   return j
 }
 
-const local = () => ({ ...drawings.get(), near: settings.get().alertNear, nearAt: settings.get().nearAt })
+const local = () => ({ ...drawings.get(), near: settings.get().alertNear, brk: settings.get().breakMin, nearAt: settings.get().nearAt })
 let applying = false, timer = null, running = false, again = false, dirty = false
 function apply(remote) {
   const now = mergeDocs(local(), remote)
@@ -24,7 +24,7 @@ function apply(remote) {
   try {
     const { BTC, ETH, gone } = drawings.get()
     if (JSON.stringify([BTC, ETH, gone]) !== JSON.stringify([now.BTC, now.ETH, now.gone])) drawings.set({ BTC: now.BTC, ETH: now.ETH, gone: now.gone })
-    if (now.near !== settings.get().alertNear) settings.set({ alertNear: now.near, nearAt: now.nearAt })
+    if (now.near !== settings.get().alertNear || now.brk !== settings.get().breakMin) settings.set({ alertNear: now.near, breakMin: now.brk, nearAt: now.nearAt })
   } finally { applying = false }
 }
 export async function sync(opts) {
@@ -46,12 +46,12 @@ export async function sync(opts) {
 const soon = () => { dirty = true; clearTimeout(timer); timer = setTimeout(sync, 700) }
 
 export function startCloud() {
-  let { alertNear, code } = settings.get()
+  let { alertNear, breakMin, code } = settings.get()
   drawings.sub(() => { if (!applying) soon() })
   settings.sub(() => {
-    const s = settings.get(), near = s.alertNear !== alertNear
+    const s = settings.get(), near = s.alertNear !== alertNear || s.breakMin !== breakMin
     if (!near && s.code === code) return
-    alertNear = s.alertNear; code = s.code
+    alertNear = s.alertNear; breakMin = s.breakMin; code = s.code
     if (applying) return
     if (near) settings.set({ nearAt: Date.now() })
     soon()

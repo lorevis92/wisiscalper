@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { paper, resetPaper } from '../lib/paper.js'
+import { BREAK_MINUTES } from '../lib/alertRules.js'
 import { tryRing } from '../lib/alerts.js'
 import { alertsApi, cloud } from '../lib/cloud.js'
 import { deviceId, disablePush, enablePush, isIOS, push, pushSupported } from '../lib/push.js'
@@ -43,6 +44,7 @@ function GlowMenu() {
 function AlertMenu() {
   const code = useStore(settings, (s) => s.code)
   const { state, error } = useStore(cloud, (s) => s)
+  const breakMin = useStore(settings, (s) => s.breakMin)
   const active = useStore(push, (s) => s.active)
   const [info, setInfo] = useState(null)
   const [typed, setTyped] = useState('')
@@ -64,8 +66,11 @@ function AlertMenu() {
     <h2>Avvisi sulle linee</h2>
     <div className="dist">
       <Dist name="Vicino" id="alertNear" />
-      <small>Un avviso quando il prezzo arriva a questa distanza da un livello o da una linea di tendenza, da 0,01% a 5%. Un altro quando la tocca.</small>
+      <small>Un avviso quando il prezzo arriva a questa distanza da un livello o da una linea di tendenza, da 0,01% a 5%. Quali avvisi ricevere lo scegli dalla campanella di ogni linea.</small>
     </div>
+    <p className="sub">Candela del breakout</p>
+    <div className="seg wide sk">{BREAK_MINUTES.map((m) => <button key={m} aria-pressed={breakMin === m} onClick={() => settings.set({ breakMin: m })}>{m}m</button>)}</div>
+    <p className="note">L'avviso arriva quando una candela di questa durata chiude oltre la linea.</p>
     {!code ? <form onSubmit={run(async () => { await alertsApi('status', {}, { code: typed }); settings.set({ code: typed }) })}>
       <p className="note">Col codice dell'app i disegni si salvano anche online e puoi attivare le notifiche.</p>
       <label>Codice dell'app<input type="password" autoComplete="current-password" value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
@@ -85,7 +90,7 @@ function AlertMenu() {
 }
 
 export default function Menu({ onClose }) {
-  const { theme, mode, rsiMode, showLiq } = useStore(settings, (s) => s)
+  const { theme, mode, rsiMode, showLiq, showDots } = useStore(settings, (s) => s)
   const { balance, history } = useStore(paper, (s) => s)
   const [code, setCode] = useState(settings.get().code)
   const [ask, setAsk] = useState(false)
@@ -154,6 +159,13 @@ export default function Menu({ onClose }) {
           <button aria-pressed={!showLiq} onClick={() => settings.set({ showLiq: false })}>Off</button>
         </div>
         <p className="note">Una moneta su massimi e minimi non ancora presi, su tutti i grafici. Quelli alla pari sono uniti e contati: x2, x3…</p>
+
+        <h2>Punti di ingresso</h2>
+        <div className="seg wide sk">
+          <button aria-pressed={showDots} onClick={() => settings.set({ showDots: true })}>On</button>
+          <button aria-pressed={!showDots} onClick={() => settings.set({ showDots: false })}>Off</button>
+        </div>
+        <p className="note">Un pallino dove sei entrato, su tutti i grafici: verde long, rosso short.</p>
 
         <AlertMenu />
 

@@ -16,7 +16,7 @@ import { fmt, kText, roundTo, usd } from '../lib/num.js'
 import { account, dragging, live, settings, ticket, toast, useStore } from '../lib/store.js'
 import { opening } from '../lib/alerts.js'
 import { drawings, drawingsPrimitive } from '../lib/drawings.js'
-import Drawings, { EYE_OFF, PENCIL } from './Drawings.jsx'
+import Drawings, { PENCIL } from './Drawings.jsx'
 import Glow from './Glow.jsx'
 import Stops from './Stops.jsx'
 import Timeframes from './Timeframes.jsx'
@@ -101,14 +101,12 @@ const ddmm = (t) => local(t).toLocaleDateString('it-IT', { day: '2-digit', month
 
 function Chart({ symbol, tf, full, onFull }) {
   const box = useRef(null), api = useRef(null), edge = useRef(null), tap = useRef(null)
-  const [tool, setTool] = useState(null) // matita: null, 'menu' o lo strumento in uso
+  const [tool, setTool] = useState(null) // matita: null = disegni bloccati, 'menu', 'edit' = modifica, o la forma in corso
   const pos = useStore(account, (a) => a.positions[symbol])
   const on = useStore(settings, (s) => s.showPos)
   const obd = useStore(settings, (s) => s.showObd)
   const liq = useStore(settings, (s) => s.showLiq)
   const showDots = useStore(settings, (s) => s.showDots)
-  const hidden = useStore(settings, (s) => !s.showDraw)
-  const drawn = useStore(drawings, (s) => s[symbol].length)
   const entered = useEntries(symbol)
   const rsiMode = useStore(settings, (s) => s.rsiMode)
   const m = MARKETS[symbol]
@@ -305,9 +303,11 @@ function Chart({ symbol, tf, full, onFull }) {
             settings.set({ showPos: !on })
             if (!on && !pos) toast(`Nessuna posizione aperta su ${symbol}: entrata, TP e SL compaiono quando ne apri una`)
           }}>POSITION</button>
-          <button aria-pressed={showDots} aria-label="Punti di ingresso" onClick={() => settings.set({ showDots: !showDots })}>ENTRATE</button>
           {full && <button onClick={() => api.current?.reset()} aria-label="Rimetti a posto zoom e scala">AUTO</button>}
-          <button className={`pen ${hidden && drawn ? 'has-hidden' : ''}`} aria-pressed={!!tool} aria-label={hidden && drawn ? 'Strumenti di disegno, disegni nascosti' : 'Strumenti di disegno'} onClick={() => setTool(tool ? null : 'menu')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PENCIL} /></svg>{hidden && drawn > 0 && <svg viewBox="0 0 20 20" aria-hidden="true"><path d={EYE_OFF} /></svg>}</button>
+          <button className={`pen ${tool && tool !== 'menu' ? 'editing' : ''}`} aria-pressed={!!tool} aria-label={!tool ? 'Disegni: apri il menu' : tool === 'menu' ? 'Disegni: modifica quelli esistenti' : 'Disegni: blocca'} onClick={() => {
+            if (tool === 'menu') settings.set({ showDraw: true })
+            setTool(!tool ? 'menu' : tool === 'menu' ? 'edit' : null)
+          }}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PENCIL} /></svg></button>
         </div>
       </div>
     </article>

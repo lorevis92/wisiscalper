@@ -45,8 +45,9 @@ export const settings = persisted('wisiscalper_settings', {
   stopTight: 0.05, // distanza % di STRETTO dal prezzo
   stopWide: 0.15, // distanza % di LARGO dal prezzo
   alertNear: 0.05, // avviso di avvicinamento: distanza % da un livello o da una linea di tendenza
-  nearAt: 0, // quando è stata cambiata, per la copia online
-  pushHint: false, // già detto dove si attivano le notifiche
+  breakMin: 5, // avviso di breakout: minuti della candela che deve chiudere oltre la linea (1, 5, 15)
+  drawColor: 'ink', // ultimo colore scelto per i disegni
+  nearAt: 0, // quando sono state cambiate le due qui sopra, per la copia online
   device: null, // nome casuale di questo dispositivo, per le notifiche
   code: '',
 })

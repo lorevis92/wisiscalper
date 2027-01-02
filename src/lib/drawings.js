@@ -1,10 +1,11 @@
-import { levelAt } from './alertRules.js'
+import { alertsOf, levelAt } from './alertRules.js'
 import { MARKETS } from './config.js'
 import { qtyFor } from './calc.js'
 import { fmt, pct, usd } from './num.js'
 import { persisted, ticket } from './store.js'
 
-// Disegni per coin: { id, kind: 'level' | 'trend' | 'rect', a: { t, p }, b: { t, p }, alert, tf, u }. t in secondi, p = prezzo,
+// Disegni per coin: { id, kind: 'level' | 'trend' | 'seg' | 'rect', a: { t, p }, b: { t, p }, al, alert, c, tf, u }.
+// al = avvisi scelti (vedi alertRules), c = colore. t in secondi, p = prezzo,
 // tf = timeframe su cui è nato, u = ultima modifica. gone = cancellati, per non farli tornare da un altro dispositivo.
 // Sono solo disegni: nessun ordine li legge.
 export const drawings = persisted('wisiscalper_drawings', { BTC: [], ETH: [], gone: {} })
@@ -12,7 +13,10 @@ export const addDrawing = (symbol, d) => drawings.set((s) => ({ [symbol]: [...s[
 export const changeDrawing = (symbol, d) => drawings.set((s) => ({ [symbol]: s[symbol].map((x) => (x.id === d.id ? { ...d, u: Date.now() } : x)) }))
 export const removeDrawing = (symbol, id) => drawings.set((s) => ({ [symbol]: s[symbol].filter((x) => x.id !== id), gone: { ...s.gone, [id]: Date.now() } }))
 
-// Dal primo prezzo del rettangolo al secondo, con margine e leva impostati adesso.
+// Colori dei disegni: [tema chiaro, tema scuro].
+export const DRAW_COLORS = { ink: ['#111111', '#F6F6F6', 'Inchiostro'], red: ['#E8352A', '#FF4B3E', 'Rosso'], gold: ['#C08A00', '#F4BA24', 'Oro'], green: ['#00996A', '#12B981', 'Verde'], blue: ['#2B6CC4', '#6DB3F8', 'Blu'] }
+export const drawColor = (c) => (DRAW_COLORS[c] || DRAW_COLORS.ink)[document.documentElement.dataset.theme === 'dark' ? 1 : 0]
+// Dal primo prezzo al secondo, per rettangolo e segmento, con margine e leva impostati adesso.
 export function moveOf(symbol, d) {
   const { margin, lev } = ticket.get(), qty = qtyFor(symbol, margin * lev, d.a.p)
   const money = qty * (d.b.p - d.a.p)
@@ -45,6 +49,21 @@ export function drawingsPrimitive(colors, symbol, tf) {
     ctx.beginPath()
     ctx.moveTo(x - 4, y + 2.5); ctx.quadraticCurveTo(x - 2.6, y + 1, x - 2.6, y - 1); ctx.arc(x, y - 1, 2.6, Math.PI, 0); ctx.quadraticCurveTo(x + 2.6, y + 1, x + 4, y + 2.5); ctx.closePath()
     ctx.moveTo(x - 1, y + 4); ctx.lineTo(x + 1, y + 4); ctx.stroke()
+  }
+  // Segmento: verso l'alto è un LONG, verso il basso uno SHORT, quindi il guadagno è sempre quello del target.
+  const segLabel = (ctx, d, x, y, { width: w, height: h }) => {
+    const v = moveOf(symbol, d), up = d.b.p >= d.a.p
+    const side = up ? 'LONG' : 'SHORT', asset = pct(v.asset), gain = `${usd(Math.abs(v.money))}  ${pct(Math.abs(v.onMargin), 1)}`
+    const mono = "500 10px 'DM Mono', monospace", hand = "600 9.5px 'Barlow', sans-serif"
+    ctx.font = mono
+    const wide = Math.max(ctx.measureText(gain).width, ctx.measureText(asset).width + 34) + 12, tall = 28
+    const lx = Math.min(w - wide - 4, Math.max(4, x - wide / 2)), ly = Math.min(h - tall - 3, Math.max(3, up ? y - tall - 12 : y + 12))
+    ctx.fillStyle = colors.glass; ctx.strokeStyle = colors.edge; ctx.lineWidth = 1
+    ctx.beginPath(); ctx.roundRect(lx, ly, wide, tall, [7, 3, 8, 3]); ctx.fill(); ctx.stroke()
+    ctx.textBaseline = 'middle'; ctx.textAlign = 'right'
+    ctx.fillStyle = colors.fg; ctx.fillText(asset, lx + wide - 6, ly + 8)
+    ctx.fillStyle = colors.up; ctx.fillText(gain, lx + wide - 6, ly + 20)
+    ctx.font = hand; ctx.textAlign = 'left'; ctx.fillStyle = colors.soft; ctx.fillText(side, lx + 6, ly + 8)
   }
   const label = (ctx, d, box, small, { width: w, height: h }) => {
     const v = moveOf(symbol, d), head = pct(v.asset)
@@ -79,24 +98,31 @@ export function drawingsPrimitive(colors, symbol, tf) {
         if (under) {
           if (d.kind !== 'rect') continue
           const r = box(q)
-          ctx.fillStyle = `${d.b.p >= d.a.p ? colors.up : colors.down}14`
+          ctx.fillStyle = `${d.c && d.c !== 'ink' ? drawColor(d.c) : d.b.p >= d.a.p ? colors.up : colors.down}14`
           ctx.fillRect(r.l, r.t, r.r - r.l, r.b - r.t)
           continue
         }
-        ctx.strokeStyle = `${colors.fg}${on ? 'E0' : d.alert || d.kind === 'rect' ? '85' : '55'}`
+        const bells = alertsOf(d).length > 0, ink = !d.c || d.c === 'ink'
+        ctx.strokeStyle = `${drawColor(d.c)}${on ? 'F0' : bells || d.b ? (ink ? '85' : 'C8') : ink ? '60' : '90'}`
         ctx.lineWidth = on ? 1.4 : 1
         ctx.setLineDash([])
         const line = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke() }
         if (d.kind === 'level') {
           line(0, q.ya, W, q.ya)
-          if (d.alert) bell(ctx, W - 48, q.ya - 8)
-        } else if (d.kind === 'trend' && !d.b) {
+          if (bells) bell(ctx, W - 48, q.ya - 8)
+        } else if (!d.b) {
           ctx.beginPath(); ctx.arc(q.xa, q.ya, 3.5, 0, 7); ctx.stroke()
         } else if (d.kind === 'trend') {
           line(q.xa, q.ya, q.xb, q.yb)
           const slope = (q.yb - q.ya) / (q.xb - q.xa)
           if (q.xb < W) { ctx.setLineDash([3, 4]); line(q.xb, q.yb, W, q.yb + slope * (W - q.xb)); ctx.setLineDash([]) }
-          if (d.alert && q.xa < W - 52) bell(ctx, W - 48, q.ya + slope * (W - 48 - q.xa) - 9)
+          if (bells && q.xa < W - 52) bell(ctx, W - 48, q.ya + slope * (W - 48 - q.xa) - 9)
+        } else if (d.kind === 'seg') {
+          if (Math.max(q.xa, q.xb) < 0 || Math.min(q.xa, q.xb) > W) continue
+          line(q.xa, q.ya, q.xb, q.yb)
+          ctx.fillStyle = ctx.strokeStyle
+          for (const [x, y] of [[q.xa, q.ya], [q.xb, q.yb]]) { ctx.beginPath(); ctx.arc(x, y, 2, 0, 7); ctx.fill() }
+          segLabel(ctx, d, q.xb, q.yb, mediaSize)
         } else {
           const r = box(q)
           if (r.r < 0 || r.l > W) continue
@@ -144,6 +170,10 @@ export function drawingsPrimitive(colors, symbol, tf) {
         const q = place(d)
         let far = Infinity
         if (d.kind === 'level') far = Math.abs(y - q.ya)
+        else if (d.kind === 'seg') {
+          const dx = q.xb - q.xa, dy = q.yb - q.ya, k = Math.min(1, Math.max(0, ((x - q.xa) * dx + (y - q.ya) * dy) / (dx * dx + dy * dy || 1)))
+          far = Math.hypot(x - q.xa - k * dx, y - q.ya - k * dy)
+        }
         else if (d.kind === 'trend') {
           const k = (q.yb - q.ya) / (q.xb - q.xa)
           far = x < q.xa ? Math.hypot(x - q.xa, y - q.ya) : Math.abs(q.ya + k * (x - q.xa) - y) / Math.hypot(1, k)
