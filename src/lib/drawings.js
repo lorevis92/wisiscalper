@@ -1,8 +1,8 @@
 import { alertsOf, levelAt } from './alertRules.js'
 import { MARKETS } from './config.js'
 import { qtyFor } from './calc.js'
-import { fmt, pct, usd } from './num.js'
-import { persisted, ticket } from './store.js'
+import { fmt, move, pct, usd } from './num.js'
+import { persisted, settings, ticket } from './store.js'
 
 // Disegni per coin: { id, kind: 'level' | 'trend' | 'seg' | 'rect', a: { t, p }, b: { t, p }, al, alert, c, tf, u }.
 // al = avvisi scelti (vedi alertRules), c = colore. t in secondi, p = prezzo,
@@ -53,20 +53,21 @@ export function drawingsPrimitive(colors, symbol, tf) {
   // Segmento: verso l'alto è un LONG, verso il basso uno SHORT, quindi il guadagno è sempre quello del target.
   const segLabel = (ctx, d, x, y, { width: w, height: h }) => {
     const v = moveOf(symbol, d), up = d.b.p >= d.a.p
-    const side = up ? 'LONG' : 'SHORT', asset = pct(v.asset), gain = `${usd(Math.abs(v.money))}  ${pct(Math.abs(v.onMargin), 1)}`
+    const side = up ? 'LONG' : 'SHORT', asset = pct(v.asset), plain = settings.get().pctMode, gain = plain ? move(Math.abs(v.asset)) : `${usd(Math.abs(v.money))}  ${pct(Math.abs(v.onMargin), 1)}`
     const mono = "500 10px 'DM Mono', monospace", hand = "600 9.5px 'Barlow', sans-serif"
     ctx.font = mono
-    const wide = Math.max(ctx.measureText(gain).width, ctx.measureText(asset).width + 34) + 12, tall = 28
+    // Modalità %: una riga sola, con la % a favore di quella direzione.
+    const wide = Math.max(ctx.measureText(gain).width + (plain ? 34 : 0), plain ? 0 : ctx.measureText(asset).width + 34) + 12, tall = plain ? 16 : 28
     const lx = Math.min(w - wide - 4, Math.max(4, x - wide / 2)), ly = Math.min(h - tall - 3, Math.max(3, up ? y - tall - 12 : y + 12))
     ctx.fillStyle = colors.glass; ctx.strokeStyle = colors.edge; ctx.lineWidth = 1
     ctx.beginPath(); ctx.roundRect(lx, ly, wide, tall, [7, 3, 8, 3]); ctx.fill(); ctx.stroke()
     ctx.textBaseline = 'middle'; ctx.textAlign = 'right'
-    ctx.fillStyle = colors.fg; ctx.fillText(asset, lx + wide - 6, ly + 8)
-    ctx.fillStyle = colors.up; ctx.fillText(gain, lx + wide - 6, ly + 20)
+    if (!plain) { ctx.fillStyle = colors.fg; ctx.fillText(asset, lx + wide - 6, ly + 8) }
+    ctx.fillStyle = colors.up; ctx.fillText(gain, lx + wide - 6, ly + (plain ? 8 : 20))
     ctx.font = hand; ctx.textAlign = 'left'; ctx.fillStyle = colors.soft; ctx.fillText(side, lx + 6, ly + 8)
   }
   const label = (ctx, d, box, small, { width: w, height: h }) => {
-    const v = moveOf(symbol, d), head = pct(v.asset)
+    const v = moveOf(symbol, d), head = (settings.get().pctMode ? move : pct)(v.asset)
     const rows = small ? [] : [['LONG', 1], ['SHORT', -1]].map(([name, s]) => [name, `${usd(v.money * s)}  ${pct(v.onMargin * s, 1)}`, v.money * s >= 0 ? colors.up : colors.down])
     const mono = "500 10px 'DM Mono', monospace", hand = "600 9.5px 'Barlow', sans-serif"
     ctx.font = mono
@@ -128,7 +129,7 @@ export function drawingsPrimitive(colors, symbol, tf) {
           if (r.r < 0 || r.l > W) continue
           line(r.l, r.t, r.r, r.t); line(r.l, r.b, r.r, r.b)
           ctx.globalAlpha = 0.45; line(r.l, r.t, r.l, r.b); line(r.r, r.t, r.r, r.b); ctx.globalAlpha = 1
-          label(ctx, d, r, !on && r.r - r.l < 24 && r.b - r.t < 24, mediaSize)
+          label(ctx, d, r, settings.get().pctMode || !on && r.r - r.l < 24 && r.b - r.t < 24, mediaSize)
         }
       }
     })

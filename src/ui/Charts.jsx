@@ -11,8 +11,8 @@ import { freshCross, zoneOf } from '../lib/signals.js'
 import { liquidityPrimitive, pools, swings } from '../lib/liquidity.js'
 import { obdPrimitive, orderBlocks } from '../lib/orderBlocks.js'
 import { setLevels } from '../lib/broker.js'
-import { levelError, pnlAt } from '../lib/calc.js'
-import { fmt, kText, roundTo, usd } from '../lib/num.js'
+import { levelError, moveAt, pnlAt } from '../lib/calc.js'
+import { fmt, kText, liqAway, move as movePct, roundTo, usd } from '../lib/num.js'
 import { account, dragging, live, settings, ticket, toast, useStore } from '../lib/store.js'
 import { freeMove } from '../lib/gestures.js'
 import { opening } from '../lib/alerts.js'
@@ -51,7 +51,9 @@ export default function Charts({ symbol, theme }) {
 function FullChart({ symbol, tf, onClose }) {
   const pos = useStore(account, (a) => a.positions[symbol])
   const px = useStore(live, (l) => l.px[symbol]) || {}
-  const now = pos ? pnlAt(pos, pos.side === 1 ? px.bid : px.ask) : NaN
+  const inPct = useStore(settings, (s) => s.pctMode)
+  const worth = inPct ? moveAt : pnlAt, text = inPct ? movePct : usd
+  const now = pos ? worth(pos, pos.side === 1 ? px.bid : px.ask) : NaN
   // Il tasto Indietro del telefono chiude il grafico, come la X.
   const back = () => history.back()
   useEffect(() => {
@@ -68,7 +70,7 @@ function FullChart({ symbol, tf, onClose }) {
         <h3>{symbol} {tf.id}</h3>
         <Countdown tf={tf} />
         {pos
-          ? <div className="full-pnl"><b className={now >= 0 ? 'g' : 'r'}>{usd(now)}</b><small>allo stop {pos.sl == null ? '—' : usd(pnlAt(pos, pos.sl))}</small></div>
+          ? <div className="full-pnl"><b className={now >= 0 ? 'g' : 'r'}>{text(now)}</b><small>{inPct ? 'stop' : 'allo stop'} {pos.sl == null ? '—' : text(worth(pos, pos.sl))}{inPct && ` · liq ${liqAway(pos.liq, px.mark)}`}</small></div>
           : <div className="full-pnl"><span>{fmt(px.last, MARKETS[symbol].pd)}</span></div>}
         <button onClick={back} aria-label="Chiudi il grafico">✕</button>
       </header>
@@ -188,7 +190,7 @@ function Chart({ symbol, tf, full, onFull }) {
     price.attachPrimitive(pen)
     pen.set(settings.get().showDraw ? drawings.get()[symbol] : [])
     api.current.pen = pen
-    const offTicket = ticket.sub(pen.update)
+    const offTicket = ticket.sub(pen.update), offMode = settings.sub(pen.update)
     chart.subscribeClick((p) => { if (!move.justZoomed()) tap.current?.(p) })
 
     const dots = entriesPrimitive(c)
@@ -272,7 +274,7 @@ function Chart({ symbol, tf, full, onFull }) {
     api.current.draw = draw
     draw(true)
     const off = onCandles((s, base, all) => { if (s === symbol && base === tf.base) draw(all) })
-    return () => { off(); move.off(); offTicket(); cancelAnimationFrame(raf); api.current = null; chart.remove() }
+    return () => { off(); move.off(); offTicket(); offMode(); cancelAnimationFrame(raf); api.current = null; chart.remove() }
   }, [])
 
   useEffect(() => { api.current?.drawObd() }, [obd])
@@ -337,6 +339,7 @@ function Countdown({ tf: { sec, shift = 0 } }) {
 function Overlay({ api, pos, m }) {
   const els = useRef({})
   const drag = useRef(null)
+  const inPct = useStore(settings, (s) => s.pctMode)
   const [ghost, setGhost] = useState(null) // {kind, price, held}: held = il dito è ancora giù
 
   useEffect(() => {
@@ -418,7 +421,7 @@ function Overlay({ api, pos, m }) {
   const line = (kind) => {
     const v = ghost?.kind === kind ? ghost.price : pos[kind]
     if (v == null) return null
-    const money = pnlAt(pos, v)
+    const money = (inPct ? moveAt : pnlAt)(pos, v)
     return (
       <div key={kind} ref={(el) => { els.current[kind] = el }} className={`lvl ${kind} ${ghost?.kind === kind ? 'moving' : ''}`}>
         {kind !== 'entry' && <>
@@ -428,7 +431,7 @@ function Overlay({ api, pos, m }) {
               ? <path className="crown" d="M-6 4 L-7 -4 L-2.5 0 L0 -6 L2.5 0 L7 -4 L6 4 Z" />
               : <path className="cross" d="M-4 -4 L4 4 M4 -4 L-4 4" />}</svg>
           </button>
-          {ghost?.kind === kind && ghost.held && <output className={`worth sk ${money >= 0 ? 'g' : 'r'}`}>{usd(money)}</output>}
+          {ghost?.kind === kind && ghost.held && <output className={`worth sk ${money >= 0 ? 'g' : 'r'}`}>{(inPct ? movePct : usd)(money)}</output>}
         </>}
       </div>
     )

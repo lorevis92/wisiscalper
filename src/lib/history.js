@@ -60,6 +60,9 @@ export function entriesOf(data) {
   return [...done.map((o) => point(o, false)), ...Object.values(open).filter(Boolean).map((o) => point(o, true))].filter((e) => e.at)
 }
 
+// Posizioni ancora aperte secondo le esecuzioni: openedAt null = aperta prima dei dati letti.
+export const openOf = (data) => Object.values(replay(data).open).filter(Boolean).map((o) => ({ symbol: o.symbol, openedAt: o.openedAt }))
+
 // fills, orders, funding: come arrivano da Lighter. fundingFrom: da quando (ms) il funding è completo; null = non disponibile.
 export function buildHistory({ account, fills, orders, funding, fundingFrom }) {
   const { done } = replay({ account, fills, orders })

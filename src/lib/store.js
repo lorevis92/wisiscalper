@@ -27,6 +27,7 @@ export function persisted(key, def) {
 export const settings = persisted('wisiscalper_settings', {
   theme: 'light',
   mode: 'paper', // 'paper' = Prova, 'real' = Reale
+  pctMode: false, // Modalità %: con una posizione aperta si vede la % dell'asset al posto dei $
   symbol: 'BTC',
   tfs: ['1m', '3m', '5m', '15m'],
   tfView: 'list', // timeframe sopra i grafici: 'list' = lista, 'strip' = striscia
@@ -68,7 +69,7 @@ export const ticket = persisted('wisiscalper_ticket', {
 })
 // Dati che cambiano di continuo.
 export const live = createStore({ px: {}, conn: 'off' }) // px[symbol] = {last, mark, bid, ask, change}
-export const account = createStore({ positions: {}, balance: null, equity: null, busy: null })
+export const account = createStore({ positions: {}, balance: null, equity: null, calm: null, busy: null }) // calm = patrimonio senza il guadagno in corso, fermo finché non chiudi
 // Entrate in Reale ricavate dalle esecuzioni di Lighter, per i pallini sui grafici.
 export const entries = createStore({ list: [] })
 // Livello che si sta trascinando sul grafico: in alto si vede subito quanto vale.

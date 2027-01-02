@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MARKETS } from '../lib/config.js'
 import { alertsOf, hasLine, levelAt } from '../lib/alertRules.js'
 import { addDrawing, changeDrawing, DRAW_COLORS, drawColor, drawings, moveOf, removeDrawing } from '../lib/drawings.js'
-import { fmt, pct, roundTo } from '../lib/num.js'
+import { fmt, move, pct, roundTo } from '../lib/num.js'
 import { settings, useStore } from '../lib/store.js'
 
 const Icon = ({ d }) => <svg viewBox="0 0 20 20" aria-hidden="true"><path d={d} /></svg>
@@ -174,7 +174,8 @@ export default function Drawings({ api, tap, symbol, tf, tool, setTool }) {
     const al = WHEN.map(([x]) => x).filter((x) => (x === id ? !bells.includes(x) : bells.includes(x)))
     changeDrawing(symbol, { ...item, al, alert: al.length > 0 })
   }
-  const value = (d) => (d.kind === 'rect' || d.kind === 'seg' ? pct(moveOf(symbol, d).asset) : fmt(levelAt(d, Date.now() / 1000), pd))
+  const inPct = useStore(settings, (s) => s.pctMode)
+  const value = (d) => (inPct && d.b && d.kind !== 'trend' ? move(d.kind === 'seg' ? Math.abs(moveOf(symbol, d).asset) : moveOf(symbol, d).asset) : d.kind === 'rect' || d.kind === 'seg' ? pct(moveOf(symbol, d).asset) : fmt(levelAt(d, Date.now() / 1000), pd))
   const hint = using === 'level' ? 'Tocca il prezzo del livello' : using === 'rect' ? 'Trascina da un prezzo all\'altro' : first ? 'Tocca il secondo punto' : 'Tocca il primo punto'
 
   return <>

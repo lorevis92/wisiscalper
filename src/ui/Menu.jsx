@@ -6,7 +6,9 @@ import { alertsApi, cloud } from '../lib/cloud.js'
 import { deviceId, disablePush, enablePush, isIOS, push, pushSupported } from '../lib/push.js'
 import { api } from '../lib/real.js'
 import { fmt } from '../lib/num.js'
-import { Ops, RealHistory, Sum } from './History.jsx'
+import { PAPER_START } from '../lib/config.js'
+import { paperStats } from '../lib/stats.js'
+import { Ops, RealHistory, Stats } from './History.jsx'
 import { Num } from './Trade.jsx'
 import { settings, useStore } from '../lib/store.js'
 
@@ -90,8 +92,9 @@ function AlertMenu() {
 }
 
 export default function Menu({ onClose }) {
-  const { theme, mode, rsiMode, showLiq, showDots } = useStore(settings, (s) => s)
-  const { balance, history } = useStore(paper, (s) => s)
+  const { theme, mode, rsiMode, showLiq, showDots, pctMode } = useStore(settings, (s) => s)
+  const { balance, history, positions } = useStore(paper, (s) => s)
+  const done = mode === 'paper' ? paperStats({ balance, history, start: PAPER_START }) : null
   const [code, setCode] = useState(settings.get().code)
   const [ask, setAsk] = useState(false)
   const [state, setState] = useState({})
@@ -146,6 +149,13 @@ export default function Menu({ onClose }) {
           <button aria-pressed={theme === 'dark'} onClick={() => settings.set({ theme: 'dark' })}>Scuro</button>
         </div>
 
+        <h2>Con una posizione aperta</h2>
+        <div className="seg wide sk">
+          <button aria-pressed={!pctMode} onClick={() => settings.set({ pctMode: false })}>In dollari</button>
+          <button aria-pressed={pctMode} onClick={() => settings.set({ pctMode: true })}>Modalità %</button>
+        </div>
+        <p className="note">{pctMode ? 'Vedi solo di quanto si è mosso l\'asset dalla tua entrata: positivo se va a tuo favore, anche negli short. Il saldo resta fermo finché non chiudi.' : 'Vedi guadagno e perdita in $ e in % sul margine.'} Cambia solo quello che vedi: posizione, stop e target restano uguali.</p>
+
         <h2>Stoch RSI</h2>
         <div className="seg wide sk">
           <button aria-pressed={rsiMode === 'closed'} onClick={() => settings.set({ rsiMode: 'closed' })}>A candela chiusa</button>
@@ -173,9 +183,10 @@ export default function Menu({ onClose }) {
 
         {mode === 'real' ? <><h2>Operazioni in Reale</h2><RealHistory /></> : <>
           <h2>Conto di Prova</h2>
-          <div className="paper-sum"><b>{fmt(balance)} $</b><Sum list={history} /></div>
+          <div className="paper-sum"><b>{fmt(balance)} $</b></div>
+          <Stats list={done.list} periods={done.periods} open={Object.keys(positions).length > 0} />
           {/* Le operazioni salvate prima avevano "why" al posto di "how". */}
-          <Ops list={history.map((h) => ({ ...h, how: h.how ?? ({ Chiusa: 'A mano', Liquidata: 'Liquidazione' }[h.why] || h.why) }))} />
+          <Ops list={done.list.map((h) => ({ ...h, how: h.how ?? ({ Chiusa: 'A mano', Liquidata: 'Liquidazione' }[h.why] || h.why) }))} />
           <button className="ghost sk" onClick={() => { if (sure) resetPaper(); setSure(!sure) }}>{sure ? 'Tocca ancora per azzerare' : 'Azzera la Prova'}</button>
         </>}
         <p className="credit">Grafici: <a href="https://www.tradingview.com/" target="_blank" rel="noreferrer">TradingView Lightweight Charts™</a></p>

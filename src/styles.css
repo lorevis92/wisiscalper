@@ -118,6 +118,12 @@ button:disabled { cursor: default; }
 .thin::after { content: ''; position: absolute; inset: -2px -4px -8px; }
 .editor { margin: 6px 14px 4px; padding: 2px 10px 10px; background: var(--card); box-shadow: var(--lift); }
 
+/* Modalità %: la % dell'asset è il protagonista, i prezzi restano piccoli */
+.in-pct .pos-pnl { font-size: 46px; line-height: 1.12; } .in-pct .pos-tag small { font: 400 11.5px/1.6 var(--mono); letter-spacing: -.04em; white-space: nowrap; }
+.in-pct .ends b { font-size: 14px; } .in-pct .ends small { display: block; font: 400 10.5px/1.25 var(--mono); letter-spacing: -.04em; color: var(--text2); }
+.level.in-pct, .editor .level.in-pct { grid-template-columns: 88px 82px minmax(0,1fr) 62px; } .editor .level.in-pct { grid-template-columns: 66px 86px minmax(0,1fr) 62px; } .in-pct .seg { grid-auto-columns: auto; } .in-pct .seg button { padding: 0 6px; }
+.line b small { font-size: 12px; color: var(--text2); margin-right: 6px; }
+
 /* ---------- foglio dell'ordine ---------- */
 .ticket { position: absolute; left: 14px; right: 18px; top: 100%; background: var(--card); padding: 8px 12px 12px; max-height: calc(100dvh - var(--y, 210px) - 10px - env(safe-area-inset-bottom)); overflow-y: auto; overflow-x: clip; border-color: var(--side); box-shadow: 0 2px 4px rgba(0,0,0,.1), 0 14px 36px rgba(0,0,0,.28); animation: drop .16s ease-out; --side: #00996A; }
 .ticket.is-short { --side: #E8352A; }
@@ -275,10 +281,13 @@ main { padding: 0 14px calc(24px + env(safe-area-inset-bottom)); }
 .colors { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; } .colors label { display: flex; align-items: center; gap: 9px; font-weight: 600; line-height: 1.15; cursor: pointer; } .colors small { display: block; font-size: 13px; font-weight: 500; color: var(--text2); }
 .colors input { flex: none; width: 44px; height: 40px; padding: 3px; background: var(--bg); border: 1px solid var(--edge); border-radius: var(--hand); cursor: pointer; } .menu .sub { font-weight: 600; margin: 14px 0 6px; } .ghost:disabled { opacity: .4; }
 .note { font-size: 14px; color: var(--text2); margin-top: 7px; }
-.paper-sum b { font: 500 24px var(--mono); display: block; } .paper-sum span { font-size: 14px; color: var(--text2); }
-.hist { list-style: none; margin: 10px 0 14px; } .hist li { border-top: 1px solid var(--edge); } .hist button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 0; text-align: left; }
+.paper-sum b { font: 500 24px var(--mono); display: block; } 
+.stats h3 { font-weight: 700; font-size: 15px; margin: 14px 0 2px; } .stats h3 small { font-weight: 500; font-size: 13px; color: var(--text2); } .stats ul { list-style: none; }
+.stats li { display: grid; grid-template-columns: auto 1fr minmax(82px, auto); align-items: baseline; gap: 10px; min-height: 34px; padding: 5px 0; border-top: 1px solid var(--edge); } .stats li > span { font-weight: 600; font-size: 15px; white-space: nowrap; }
+.stats li b { text-align: right; font: 400 13px var(--mono); letter-spacing: -.03em; white-space: nowrap; } .stats li strong { text-align: right; font: 500 17px var(--mono); letter-spacing: -.04em; } .stats li em:nth-child(2) { grid-column: 2 / -1; } .stats li em { text-align: right; font-style: normal; font-size: 13.5px; line-height: 1.2; color: var(--text2); }
+.hist { list-style: none; margin: 10px 0 14px; } .hist li { border-top: 1px solid var(--edge); } .hist li > button { flex-wrap: wrap; } .hist .ho { flex: 1 0 100%; display: flex; justify-content: space-between; margin-top: -5px; font-size: 13px; color: var(--text2); } .hist .ho b { display: inline; font: 500 13px var(--mono); letter-spacing: -.04em; }
+.hist button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 7px 0; text-align: left; }
 .hist dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; padding: 6px 10px 10px; margin-bottom: 8px; background: var(--fill); border-radius: 9px 3px 10px 3px / 3px 10px 3px 9px; font-size: 14px; } .hist dt { color: var(--text2); } .hist dd { text-align: right; font: 400 13px var(--mono); letter-spacing: -.03em; }
-.paper-sum strong { font: 500 14px var(--mono); }
 .hist b { font-weight: 700; font-size: 15px; display: block; } .hist small { color: var(--text2); font-size: 12.5px; } .hx { text-align: right; } .hx b { font: 500 13.5px var(--mono); } .hx small { font: 400 11px var(--mono); letter-spacing: -.03em; }
 .credit { font-size: 12px; color: var(--text2); margin-top: 22px; } .credit a { color: inherit; }
 .toasts { position: fixed; left: 14px; right: 14px; bottom: calc(14px + env(safe-area-inset-bottom)); display: grid; gap: 8px; justify-items: center; z-index: 60; pointer-events: none; }

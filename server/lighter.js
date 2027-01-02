@@ -287,6 +287,20 @@ export async function history({ cursors = {}, only }) {
   }
 }
 
+// Andamento del conto per le statistiche: punti orari (ultimi 10 giorni, il massimo di Lighter) e giornalieri, con depositi e prelievi
+// separati dal guadagno, più il guadagno delle posizioni aperte in questo momento. Sola lettura.
+export async function equity() {
+  const c = config(), now = Date.now(), headers = { authorization: await authToken() }
+  const pnl = async (resolution, from) => ((await http(`/api/v1/pnl?by=index&value=${c.account}&resolution=${resolution}&start_timestamp=${from}&end_timestamp=${now}&count_back=0`, null, headers)).pnl || [])
+    .map((p) => [p.timestamp * 1000, p.trade_pnl || 0, p.inflow || 0, p.outflow || 0])
+  const [hours, days, acc] = await Promise.all([pnl('1h', now - 9 * 86400000), pnl('1d', Date.UTC(2025, 0, 1)), http(`/api/v1/account?by=index&value=${c.account}`, null, headers)])
+  const me = acc.accounts?.[0]
+  if (!me) throw new TradeError('Conto non trovato')
+  const points = [...new Map([...days, ...hours].map((p) => [p[0], p])).values()].sort((a, b) => a[0] - b[0])
+  const held = (me.positions || []).filter((p) => Number(p.position))
+  return { points, first: days[0]?.[0] ?? null, held: held.length, floating: held.reduce((a, p) => a + (Number(p.unrealized_pnl) || 0), 0) }
+}
+
 export async function txStatus(hash) {
   if (!/^[0-9a-fA-Fx]{16,140}$/.test(String(hash))) throw new TradeError('Codice operazione non valido')
   const t = await http(`/api/v1/tx?by=hash&value=${hash}`)

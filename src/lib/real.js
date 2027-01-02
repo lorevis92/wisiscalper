@@ -1,7 +1,8 @@
 // Reale: gli ordini passano da /api/trade (la chiave resta su Vercel), posizioni e ordini arrivano in diretta da Lighter.
 import { MARKETS, symbolOf } from './config.js'
 import { liquidation } from './calc.js'
-import { buildHistory, entriesOf } from './history.js'
+import { realStats } from './stats.js'
+import { buildHistory, entriesOf, openOf } from './history.js'
 import { account, entries, liquidated, live, persisted, settings, toast } from './store.js'
 import { ws } from './ws.js'
 
@@ -19,11 +20,13 @@ export async function api(action, body = {}, code = settings.get().code) {
 }
 
 // Operazioni chiuse, lette da Lighter. older = aggiunge quelle precedenti a quelle già lette.
-let past = null
+let past = null, wealth = null
 export async function loadHistory(older) {
   let p = older && past ? past : { fills: [], orders: [], funding: [], cursors: {}, fundingFailed: false }
   const shown = (x) => buildHistory({ ...x, fundingFrom: x.fundingFailed ? null : x.cursors.funding === '' ? 0 : Math.min(...x.funding.map((f) => f.timestamp * 1000)) })
     .filter((o) => !o.partial || x.cursors.fills === '') // aperta prima dei dati letti: si vede quando è completa
+  // Andamento del patrimonio, per le statistiche: se non arriva, lo storico si vede lo stesso.
+  const asked = older && wealth ? wealth : api('equity').catch(() => null)
   const had = p.account == null ? 0 : shown(p).length
   for (let i = 0; i < 3; i++) {
     const r = await api('history', { cursors: p.cursors })
@@ -33,8 +36,10 @@ export async function loadHistory(older) {
     if (cursors.fills === '' || shown(p).length >= had + 8) break
   }
   past = p
+  wealth = await asked
   addFills(p.account, p.fills)
-  return { list: shown(p), more: p.cursors.fills !== '' }
+  const more = p.cursors.fills !== ''
+  return { ...realStats({ wealth, list: shown(p), open: openOf(p), since: more ? Math.min(...p.fills.map((f) => f.timestamp)) : 0 }), more }
 }
 
 // Entrate per i pallini sui grafici. All'inizio fino a 10 pagine di esecuzioni, distanziate (il limite è 60 richieste al minuto);
@@ -78,6 +83,24 @@ const EXITS = { 'stop-loss': 'sl', 'stop-loss-limit': 'sl', 'take-profit': 'tp',
 const alive = (o) => ['open', 'pending', 'in-progress'].includes(o.status)
 const exitsOf = (symbol) => Object.values(orders).filter((o) => o.market_index === MARKETS[symbol].id && EXITS[o.type] && alive(o))
 
+// Patrimonio fermo per la Modalità %: con una posizione aperta non segue il guadagno in corso. Si ricalcola quando cambiano le
+// posizioni, dopo un attimo: saldo e posizioni arrivano da Lighter in due messaggi separati.
+let calm = null, calmFor = null, calmTimer = null, known = false
+function settleCalm() {
+  if (!known || equity == null) return
+  const list = Object.values(raw).filter((p) => +p.position)
+  const now = list.map((p) => `${p.market_id}:${p.sign}:${p.position}`).sort().join()
+  const value = () => equity - list.reduce((a, p) => {
+    const mark = live.get().px[symbolOf(p.market_id)]?.mark
+    return a + (mark ? (mark - p.avg_entry_price) * Math.abs(p.position) * (+p.sign < 0 ? -1 : 1) : +p.unrealized_pnl || 0)
+  }, 0)
+  if (calm == null || (!list.length && now === calmFor)) calm = value()
+  if (now === calmFor) return
+  calmFor = now
+  clearTimeout(calmTimer)
+  calmTimer = setTimeout(() => { if (calmFor !== now) return; calm = null; build() }, 2500)
+}
+
 function build() {
   if (settings.get().mode !== 'real') return
   const positions = {}
@@ -104,7 +127,8 @@ function build() {
     liquidated.set({ [`real:${s}`]: { at: Date.now(), pnl: null } })
     toast(`Liquidata · ${s}`, 'loss', 9000)
   }
-  account.set({ positions, balance, equity })
+  settleCalm()
+  account.set({ positions, balance, equity, calm })
   if (acc != null) watchEntries(positions)
 }
 // Lighter non dice perché una posizione sparisce: se poco prima il mark price era alla liquidazione, è stata liquidata.
@@ -121,6 +145,7 @@ function onMessage(m) {
   const [kind, id] = m.channel.split(/[:/]/)
   if (Number(id) !== acc) return
   if (kind === 'account_all_positions' && m.positions) {
+    known = true
     raw = m.type.startsWith('subscribed') ? { ...m.positions } : { ...raw, ...m.positions }
   } else if (kind === 'account_all_orders' && m.orders) {
     if (m.type.startsWith('subscribed')) orders = {}
@@ -154,6 +179,8 @@ export function disconnectReal() {
   if (acc != null) for (const c of ['account_all_positions', 'user_stats', 'account_all_orders']) ws.unsubscribe(`${c}/${acc}`)
   forgetEntries()
   acc = null; raw = {}; orders = {}; balance = null; equity = null
+  clearTimeout(calmTimer)
+  calm = null; calmFor = null; known = false; past = null; wealth = null
 }
 
 const until = (test, ms) => new Promise((res) => {

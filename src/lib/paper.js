@@ -1,9 +1,9 @@
 // Prova: soldi finti, prezzi veri. Gli ordini si eseguono sul book reale di Lighter dopo 300 ms, come sull'account gratuito.
 import { MARKETS, PAPER_DELAY_MS, PAPER_START } from './config.js'
-import { liquidation, pnlAt, qtyFor } from './calc.js'
+import { liquidation, moveAt, pnlAt, qtyFor } from './calc.js'
 import { minuteCandles, onCandles, sweep } from './feed.js'
 import { account, liquidated, live, persisted, settings, toast } from './store.js'
-import { fmt, usd } from './num.js'
+import { fmt, move, usd } from './num.js'
 
 export const paper = persisted('wisiscalper_paper', { balance: PAPER_START, positions: {}, history: [] })
 const wait = () => new Promise((r) => setTimeout(r, PAPER_DELAY_MS))
@@ -13,7 +13,7 @@ const fillPrice = (s, isBuy, qty) => sweep(s, isBuy, qty) ?? (isBuy ? px(s).ask 
 export function syncPaper() {
   if (settings.get().mode !== 'paper') return
   const { balance, positions } = paper.get()
-  account.set({ positions, equity: balance, balance: balance - Object.values(positions).reduce((a, p) => a + p.margin, 0) })
+  account.set({ positions, equity: balance, calm: balance, balance: balance - Object.values(positions).reduce((a, p) => a + p.margin, 0) })
 }
 function settle(symbol, price, how, at = Date.now()) {
   const { [symbol]: p, ...rest } = paper.get().positions
@@ -23,12 +23,12 @@ function settle(symbol, price, how, at = Date.now()) {
   paper.set((s) => ({
     balance: Math.max(0, s.balance + pnl),
     positions: rest,
-    history: [{ symbol, side: p.side, lev: p.lev, margin: p.margin, qty: p.qty, entry: p.entry, exit: price, pnl, how, openedAt: p.openedAt, at }, ...s.history].slice(0, 100),
+    history: [{ symbol, side: p.side, lev: p.lev, margin: p.margin, qty: p.qty, entry: p.entry, exit: price, pnl, how, openedAt: p.openedAt, at, before: s.balance }, ...s.history].slice(0, 500),
   }))
   syncPaper()
   const why = { 'A mano': 'Chiusa', Liquidazione: 'Liquidata' }[how] || how
-  if (how === 'Liquidazione') liquidated.set({ [`paper:${symbol}`]: { at: Date.now(), pnl } })
-  toast(`${why} · ${symbol} ${usd(pnl)}`, pnl >= 0 ? 'win' : 'loss', 6000)
+  if (how === 'Liquidazione') liquidated.set({ [`paper:${symbol}`]: { at: Date.now(), pnl, move: moveAt(p, price) } })
+  toast(`${why} · ${symbol} ${settings.get().pctMode ? move(moveAt(p, price)) : usd(pnl)}`, pnl >= 0 ? 'win' : 'loss', 6000)
 }
 
 export const paperBroker = {

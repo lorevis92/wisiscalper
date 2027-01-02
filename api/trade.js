@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
-import { authToken, close, config, history, initSigner, isConfigured, levels, open, TradeError, txStatus } from '../server/lighter.js'
+import { authToken, close, config, equity, history, initSigner, isConfigured, levels, open, TradeError, txStatus } from '../server/lighter.js'
 
 const hash = (s) => createHash('sha256').update(String(s)).digest()
 
@@ -24,6 +24,7 @@ export default async function handler(req, res) {
     else if (action === 'close') out = await close(body)
     else if (action === 'levels') out = await levels(body)
     else if (action === 'history') out = await history(body)
+    else if (action === 'equity') out = await equity()
     else if (action === 'tx') out = await txStatus(body.hash)
     else return res.status(400).json({ error: 'Azione sconosciuta' })
     return res.status(200).json({ ok: true, ms: Date.now() - t0, ...out })

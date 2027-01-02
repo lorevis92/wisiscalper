@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MARKETS } from '../lib/config.js'
 import { closePosition, openPosition, setLevels, warmUp } from '../lib/broker.js'
-import { levelError, levelFromPct, liquidation, pctFromLevel, pnlAt, qtyFor } from '../lib/calc.js'
-import { fmt, parseNum, pct, signed, toInput, usd } from '../lib/num.js'
+import { levelError, levelFromPct, liquidation, moveAt, pctFromLevel, pnlAt, qtyFor } from '../lib/calc.js'
+import { fmt, liqAway, move, parseNum, pct, signed, toInput, usd } from '../lib/num.js'
 import Stops from './Stops.jsx'
 import { account, dragging, liqKey, liquidated, live, settings, ticket, toast, useStore } from '../lib/store.js'
 
@@ -21,6 +21,7 @@ export default function Trade({ symbol }) {
   const [edit, setEdit] = useState(null)
   const key = liqKey(symbol)
   const lost = useStore(liquidated, (l) => l[key])
+  const inPct = useStore(settings, (s) => s.pctMode)
   useEffect(() => { if (pos) { setSide(0); if (liquidated.get()[key]) liquidated.set({ [key]: null }) } else setEdit(null) }, [!!pos])
 
   if (pos) return <>
@@ -40,7 +41,7 @@ export default function Trade({ symbol }) {
       <div className="info">
         <div className="pos-tag">{symbol}</div>
         <div className="pos-pnl r">Liquidato</div>
-        {lost.pnl != null && <p className="lost r">{usd(lost.pnl)}</p>}
+        {(inPct ? lost.move : lost.pnl) != null && <p className="lost r">{inPct ? move(lost.move) : usd(lost.pnl)}</p>}
         <button className="thin sk" onClick={() => liquidated.set({ [key]: null })}>HO CAPITO</button>
       </div>
     </section>}
@@ -62,10 +63,34 @@ function PositionBar({ pos, edit, onEdit }) {
   // Mentre trascini sul grafico, qui si vede già il valore nuovo.
   const level = (k) => (drag.symbol === pos.symbol && drag.kind === k ? drag.price : pos[k])
   const sl = level('sl'), tp = level('tp')
+  const inPct = useStore(settings, (s) => s.pctMode)
   const short = (v) => usd(v, Math.abs(v) >= 1000 ? 0 : 2)
   const money = usd(now)
   const onMargin = (now / pos.margin) * 100
   const asset = ((exit - pos.entry) / pos.entry) * 100 // movimento del prezzo: positivo se sale, anche in short
+  const close = <button className="thin sk" disabled={!!busy} onClick={() => closePosition(pos)}>{busy === 'close' ? 'CHIUDO…' : 'CHIUDI'}</button>
+  if (inPct) {
+    const at = moveAt(pos, exit)
+    const end = (k, name, v) => <button className={edit === k ? 'on' : ''} onClick={() => onEdit(k)}>
+      <span>{name}</span>{v == null ? <b className={k === 'sl' ? 'r' : ''}>metti</b> : <><b className={moveAt(pos, v) >= 0 ? 'g' : 'r'}>{move(moveAt(pos, v))}</b><small>{fmt(v, m.pd)}</small></>}
+    </button>
+    return (
+      <section className="position sk in-pct" aria-label="Posizione aperta">
+        <i className="tape" />
+        <Photo mood={!Number.isFinite(at) ? 'idle' : at >= 0 ? 'profit' : 'loss'} />
+        <div className="info">
+          <div className="pos-tag">{pos.side === 1 ? 'LONG' : 'SHORT'} {pos.lev}x, {pos.symbol}<small>entrata {fmt(pos.entry, m.pd)}</small></div>
+          <div className={`pos-pnl ${at >= 0 ? 'g' : 'r'}`}>{move(at)}</div>
+          <div className="ends">
+            {end('sl', 'allo stop', sl)}{end('tp', 'al target', tp)}
+            <div><span>liquidazione</span><b>{liqAway(pos.liq, px.mark)}</b>{pos.liq && <small>{fmt(pos.liq, m.pd)}</small>}</div>
+          </div>
+          {close}
+        </div>
+        <Stops pos={pos} />
+      </section>
+    )
+  }
   return (
     <section className="position sk" aria-label="Posizione aperta">
       <i className="tape" />
@@ -85,7 +110,7 @@ function PositionBar({ pos, edit, onEdit }) {
           </button>
           <div><span>liquidazione</span><b>{pos.liq ? fmt(pos.liq, m.pd) : '—'}</b></div>
         </div>
-        <button className="thin sk" disabled={!!busy} onClick={() => closePosition(pos)}>{busy === 'close' ? 'CHIUDO…' : 'CHIUDI'}</button>
+        {close}
       </div>
       <Stops pos={pos} />
     </section>
@@ -135,20 +160,23 @@ export function Num({ value, decimals, onChange, thousands, label, suffix, class
 function LevelRow({ kind, label, symbol, side, base, unit, setUnit, price, setPrice, money, on = true, onToggle }) {
   const m = MARKETS[symbol]
   const p = pctFromLevel(kind, side, base, price)
+  const inPct = useStore(settings, (s) => s.pctMode)
+  const at = moveAt({ side, entry: base }, price)
   return (
-    <div className={`level ${on ? '' : 'off'}`}>
+    <div className={`level ${on ? '' : 'off'} ${inPct ? 'in-pct' : ''}`}>
       {onToggle
         ? <button className="lv-name" role="switch" aria-checked={on} onClick={onToggle}><i className="sw" />{label}</button>
         : <span className="lv-name">{label}</span>}
       {on && <>
         <div className="seg sk">
           <button aria-pressed={unit === 'pct'} onClick={() => setUnit('pct')}>%</button>
-          <button aria-pressed={unit === 'price'} onClick={() => setUnit('price')}>$</button>
+          <button aria-pressed={unit === 'price'} onClick={() => setUnit('price')}>{inPct ? 'Prezzo' : '$'}</button>
         </div>
         {unit === 'pct'
           ? <Num key="pct" label={`${label} in percentuale`} value={p} decimals={3} suffix="%" onChange={(v) => setPrice(levelFromPct(symbol, kind, side, base, v), v)} />
           : <Num key="price" label={`${label} come prezzo`} value={price} decimals={m.pd} thousands onChange={(v) => setPrice(v)} />}
-        <span className={`lv-out ${money >= 0 ? 'g' : 'r'}`}><b>{usd(money, Math.abs(money) >= 1000 ? 0 : 2)}</b><small>{unit === 'pct' ? fmt(price, m.pd) : pct(p, 2)}</small></span>
+        {inPct ? <span className={`lv-out ${at >= 0 ? 'g' : 'r'}`}><b>{move(at)}</b><small>{fmt(price, m.pd)}</small></span>
+        : <span className={`lv-out ${money >= 0 ? 'g' : 'r'}`}><b>{usd(money, Math.abs(money) >= 1000 ? 0 : 2)}</b><small>{unit === 'pct' ? fmt(price, m.pd) : pct(p, 2)}</small></span>}
       </>}
     </div>
   )
@@ -162,6 +190,7 @@ function Ticket({ symbol, side, onDone }) {
   const px = useStore(live, (l) => l.px[symbol]) || {}
   const { balance, busy } = useStore(account, (a) => a)
   const mode = useStore(settings, (s) => s.mode)
+  const inPct = useStore(settings, (s) => s.pctMode)
   const [more, setMore] = useState(false)
   // Alto quanto lo spazio che resta sotto i pulsanti: CONFERMA si vede sempre.
   const box = useRef(null)
@@ -186,8 +215,8 @@ function Ticket({ symbol, side, onDone }) {
 
   const err = !ready ? 'Aspetto i prezzi da Lighter…'
     : !(t.margin > 0) ? 'Scrivi il margine'
-    : balance != null && t.margin > balance ? `Hai ${fmt(balance)} $ liberi`
-    : size < m.minQuote || qty < m.minBase ? `Posizione minima ${m.minQuote} $`
+    : balance != null && t.margin > balance ? inPct ? 'Margine oltre i soldi liberi' : `Hai ${fmt(balance)} $ liberi`
+    : size < m.minQuote || qty < m.minBase ? inPct ? 'Margine troppo basso per Lighter' : `Posizione minima ${m.minQuote} $`
     : (sl != null && levelError('sl', side, sl, px, liq)) || (tp != null && levelError('tp', side, tp, px)) || null
 
   const level = (k) => ({
@@ -228,8 +257,8 @@ function Ticket({ symbol, side, onDone }) {
       </div>
       <LevelRow label="Stop loss" {...level('sl')} />
       <LevelRow label="Take profit" {...level('tp')} />
-      <div className="line slim"><span>Liquidazione</span><b>{liq ? fmt(liq, m.pd) : '—'}</b></div>
-      <button className="more" aria-expanded={more} onClick={() => setMore(!more)}>Posizione {fmt(size, 0)} $, liberi {fmt(balance, 0)} $, {t.marginMode === 'cross' ? 'incrociato' : 'isolato'} <span>{more ? '▲' : '▼'}</span></button>
+      <div className="line slim"><span>Liquidazione</span><b>{inPct ? <><small>{fmt(liq, m.pd)}</small> {liqAway(liq, px.mark)}</> : liq ? fmt(liq, m.pd) : '—'}</b></div>
+      <button className="more" aria-expanded={more} onClick={() => setMore(!more)}>{inPct ? `Margine al ${balance > 0 ? fmt((t.margin / balance) * 100, 0) : '—'}% del saldo libero` : `Posizione ${fmt(size, 0)} $, liberi ${fmt(balance, 0)} $`}, {t.marginMode === 'cross' ? 'incrociato' : 'isolato'} <span>{more ? '▲' : '▼'}</span></button>
       {more && <div className="extra">
         <p>Entrata <b>{fmt(ref, m.pd)}</b></p><p>Quantità <b>{fmt(qty, m.sd)}</b></p>
         <div className="seg wide sk">
@@ -240,7 +269,7 @@ function Ticket({ symbol, side, onDone }) {
       </div>}
       <button className="confirm sk" disabled={!!err || !!busy} onClick={confirm}>
         <b>{busy === 'open' ? 'Invio…' : err || `CONFERMA ${side === 1 ? 'LONG' : 'SHORT'}`}</b>
-        {!err && !busy && <small>{mode === 'real' ? 'Soldi veri' : 'Prova'} · {sl != null ? `rischi ${signed(at(sl))} $` : 'senza stop loss'}{tp != null && ` · punti a ${signed(at(tp))} $`}</small>}
+        {!err && !busy && <small>{mode === 'real' ? 'Soldi veri' : 'Prova'} · {sl == null ? 'senza stop loss' : inPct ? `allo stop ${move(moveAt({ side, entry: ref }, sl))}, al massimo ${signed(at(sl))} $` : `rischi ${signed(at(sl))} $`}{tp != null && !inPct && ` · punti a ${signed(at(tp))} $`}</small>}
       </button>
     </section>
   )

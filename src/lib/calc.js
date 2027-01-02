@@ -2,6 +2,8 @@ import { MARKETS } from './config.js'
 import { roundTo } from './num.js'
 
 export const pnlAt = (pos, price) => (price - pos.entry) * pos.side * pos.qty
+ // in $
+export const moveAt = (pos, price) => ((price - pos.entry) / pos.entry) * 100 * pos.side // in % dell'asset, positivo se a favore
 
 // Distanza in % dal prezzo -> prezzo, e viceversa. kind: 'sl' | 'tp'
 export const levelFromPct = (symbol, kind, side, ref, pct) =>

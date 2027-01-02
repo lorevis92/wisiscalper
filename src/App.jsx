@@ -25,7 +25,7 @@ export default function App() {
   }, [symbol])
 
   useEffect(() => {
-    account.set({ positions: {}, balance: null, equity: null })
+    account.set({ positions: {}, balance: null, equity: null, calm: null })
     if (mode === 'paper') { disconnectReal(); syncPaper(); return }
     connectReal().catch((e) => {
       settings.set({ mode: 'paper' })

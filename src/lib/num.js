@@ -7,6 +7,10 @@ export const signed = (n, d = 2) => (Number.isFinite(n) ? (n < 0 ? '−' : '+') 
 export const kText = (v) => (v == null ? '–' : fmt(v, v < 10 ? 1 : 0))
 export const usd = (n, d = 2) => (Number.isFinite(n) ? `${signed(n, d)} $` : '—')
 export const pct = (n, d = 2) => (Number.isFinite(n) ? `${signed(n, d)}%` : '—')
+// % dell'asset nella Modalità %: due decimali, tre sotto lo 0,1%.
+export const move = (n) => pct(n, Math.abs(n) < 0.0995 ? 3 : 2)
+// Distanza della liquidazione dal prezzo attuale, in %.
+export const liqAway = (liq, px) => (liq > 0 && px > 0 ? `${fmt((Math.abs(liq - px) / px) * 100)}%` : '—')
 
 // Legge un numero scritto all'italiana o all'inglese. thousands: "1.000" vale mille (margini e prezzi, non percentuali).
 export function parseNum(text, { thousands = false } = {}) {

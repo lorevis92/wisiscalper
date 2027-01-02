@@ -1,14 +1,15 @@
 import { useEffect, useState } from 'react'
 import { MARKETS, SYMBOLS } from '../lib/config.js'
-import { fmt, pct, usd } from '../lib/num.js'
-import { pnlAt } from '../lib/calc.js'
+import { fmt, move, pct, usd } from '../lib/num.js'
+import { moveAt, pnlAt } from '../lib/calc.js'
 import { account, live, settings, useStore } from '../lib/store.js'
 
 // Saldo e modalità: oro in Prova, rosso in Reale. Un tocco apre il menu.
 function Balance({ onMenu }) {
   const mode = useStore(settings, (s) => s.mode)
   const conn = useStore(live, (s) => s.conn)
-  const money = useStore(account, (a) => a.equity ?? a.balance)
+  const still = useStore(settings, (s) => s.pctMode) // Modalità %: il saldo cambia solo quando chiudi
+  const money = useStore(account, (a) => (still ? a.calm : a.equity ?? a.balance))
   const on = conn === 'open'
   return (
     <button className={`mode sk ${mode}`} onClick={onMenu}>
@@ -59,7 +60,8 @@ export function Markets() {
   const px = useStore(live, (l) => l.px[symbol])
   const opx = useStore(live, (l) => l.px[other])
   const pos = useStore(account, (a) => a.positions[other])
-  const out = pos && opx && pnlAt(pos, pos.side === 1 ? opx.bid : opx.ask)
+  const inPct = useStore(settings, (s) => s.pctMode)
+  const out = pos && opx && (inPct ? moveAt : pnlAt)(pos, pos.side === 1 ? opx.bid : opx.ask)
   return (
     <div className="markets">
       <div role="tablist">
@@ -67,7 +69,7 @@ export function Markets() {
       </div>
       {/* Con una posizione sull'altra coin si vede quanto sta facendo, altrimenti la variazione del giorno. */}
       {out != null
-        ? <small className={out >= 0 ? 'g' : 'r'}>{other} {usd(out)}</small>
+        ? <small className={out >= 0 ? 'g' : 'r'}>{other} {(inPct ? move : usd)(out)}</small>
         : <small className={px?.change >= 0 ? 'g' : 'r'}>{pct(px?.change)}</small>}
       <span className="px">{fmt(px?.last, MARKETS[symbol].pd)}</span>
     </div>
