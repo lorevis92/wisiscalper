@@ -16,7 +16,7 @@ import { fmt, kText, roundTo, usd } from '../lib/num.js'
 import { account, dragging, live, settings, ticket, toast, useStore } from '../lib/store.js'
 import { opening } from '../lib/alerts.js'
 import { drawings, drawingsPrimitive } from '../lib/drawings.js'
-import Drawings, { PENCIL } from './Drawings.jsx'
+import Drawings, { EYE_OFF, PENCIL } from './Drawings.jsx'
 import Glow from './Glow.jsx'
 import Stops from './Stops.jsx'
 import Timeframes from './Timeframes.jsx'
@@ -106,6 +106,9 @@ function Chart({ symbol, tf, full, onFull }) {
   const on = useStore(settings, (s) => s.showPos)
   const obd = useStore(settings, (s) => s.showObd)
   const liq = useStore(settings, (s) => s.showLiq)
+  const showDots = useStore(settings, (s) => s.showDots)
+  const hidden = useStore(settings, (s) => !s.showDraw)
+  const drawn = useStore(drawings, (s) => s[symbol].length)
   const entered = useEntries(symbol)
   const rsiMode = useStore(settings, (s) => s.rsiMode)
   const m = MARKETS[symbol]
@@ -179,7 +182,7 @@ function Chart({ symbol, tf, full, onFull }) {
     // Disegni: sotto i pallini. Il rettangolo segue margine e leva impostati.
     const pen = drawingsPrimitive({ ...c, soft: c.text, glass: css('--glass'), edge: css('--edge'), tag: css('--tag') }, symbol, tf)
     price.attachPrimitive(pen)
-    pen.set(drawings.get()[symbol])
+    pen.set(settings.get().showDraw ? drawings.get()[symbol] : [])
     api.current.pen = pen
     const offTicket = ticket.sub(pen.update)
     chart.subscribeClick((p) => tap.current?.(p))
@@ -266,7 +269,7 @@ function Chart({ symbol, tf, full, onFull }) {
 
   useEffect(() => { api.current?.drawObd() }, [obd])
   useEffect(() => { api.current?.drawLiq() }, [liq])
-  useEffect(() => { api.current?.dots.set(entered) }, [entered])
+  useEffect(() => { api.current?.dots.set(showDots ? entered : []) }, [entered, showDots])
   useEffect(() => { api.current?.draw(true) }, [rsiMode])
 
   const visible = !!(on && pos)
@@ -302,8 +305,9 @@ function Chart({ symbol, tf, full, onFull }) {
             settings.set({ showPos: !on })
             if (!on && !pos) toast(`Nessuna posizione aperta su ${symbol}: entrata, TP e SL compaiono quando ne apri una`)
           }}>POSITION</button>
+          <button aria-pressed={showDots} aria-label="Punti di ingresso" onClick={() => settings.set({ showDots: !showDots })}>ENTRATE</button>
           {full && <button onClick={() => api.current?.reset()} aria-label="Rimetti a posto zoom e scala">AUTO</button>}
-          <button className="pen" aria-pressed={!!tool} aria-label="Strumenti di disegno" onClick={() => setTool(tool ? null : 'menu')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PENCIL} /></svg></button>
+          <button className={`pen ${hidden && drawn ? 'has-hidden' : ''}`} aria-pressed={!!tool} aria-label={hidden && drawn ? 'Strumenti di disegno, disegni nascosti' : 'Strumenti di disegno'} onClick={() => setTool(tool ? null : 'menu')}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PENCIL} /></svg>{hidden && drawn > 0 && <svg viewBox="0 0 20 20" aria-hidden="true"><path d={EYE_OFF} /></svg>}</button>
         </div>
       </div>
     </article>

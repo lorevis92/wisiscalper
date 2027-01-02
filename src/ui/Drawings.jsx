@@ -13,6 +13,8 @@ const TOOLS = [
   ['trend', 'Tendenza', 'M3.5 15.5 L16.5 4.5 M3.5 13.8 V17.2 M16.5 2.8 V6.2'],
   ['rect', 'Rettangolo', 'M3 5 H17 V15 H3 Z'],
 ]
+const EYE = 'M2 10 Q10 2.5 18 10 Q10 17.5 2 10 Z M12.4 10 A2.4 2.4 0 1 1 7.6 10 A2.4 2.4 0 1 1 12.4 10'
+export const EYE_OFF = `${EYE} M4 16.5 L16 3.5`
 const BELL = 'M4 14 Q6 12 6 8.5 A4 4 0 0 1 14 8.5 Q14 12 16 14 Z M8.7 16.5 H11.3'
 const BIN = 'M4 6 H16 M8 6 V4 H12 V6 M5.5 6 L6.3 16.5 H13.7 L14.5 6 M8.6 9 V13.5 M11.4 9 V13.5'
 // La prima volta che un avviso è acceso senza notifiche attive, dice dove si attivano.
@@ -28,17 +30,19 @@ const MIN_BARS = 10 // larghezza di partenza del rettangolo, se trascini dritto 
 // così scorrimento, SL e TP restano come sono. `tool` = null, 'menu' o lo strumento in uso.
 export default function Drawings({ api, tap, symbol, tf, tool, setTool }) {
   const list = useStore(drawings, (s) => s[symbol])
+  const show = useStore(settings, (s) => s.showDraw)
   const [sel, setSel] = useState(null)
   const [draft, setDraft] = useState(null)
   const [first, setFirst] = useState(null) // primo punto della linea di tendenza
   const root = useRef(null), grips = useRef({}), bar = useRef(null), start = useRef(null), drag = useRef(null), quiet = useRef(0)
   const { pd } = MARKETS[symbol]
   const using = tool && tool !== 'menu' ? tool : null
-  const item = draft?.id ? draft : list.find((d) => d.id === sel)
+  const item = draft?.id ? draft : show && list.find((d) => d.id === sel)
   const shown = useRef(null)
   shown.current = item
 
-  useEffect(() => { api.current?.pen.set(list, sel, draft) }, [list, sel, draft])
+  useEffect(() => { api.current?.pen.set(show ? list : [], sel, draft) }, [list, sel, draft, show])
+  useEffect(() => { if (!show) setSel(null) }, [show])
   useEffect(() => { start.current = null; setFirst(null); setDraft(null); if (tool) setSel(null) }, [tool])
   // Tocco sul grafico: seleziona il disegno, oppure chiude la selezione.
   tap.current = ({ point, paneIndex }) => {
@@ -121,6 +125,7 @@ export default function Drawings({ api, tap, symbol, tf, tool, setTool }) {
       const d = { ...build(first || s.p, p), id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, alert: using !== 'rect', tf: tf.id }
       quiet.current = Date.now() + 500
       addDrawing(symbol, d)
+      if (!show) settings.set({ showDraw: true }) // un disegno nuovo li fa tornare visibili
       setDraft(null); setTool(null); setSel(d.id)
       if (d.alert) pushHint()
     },
@@ -167,6 +172,8 @@ export default function Drawings({ api, tap, symbol, tf, tool, setTool }) {
   return <>
     {tool === 'menu' && <div className="pen-menu sk" role="menu">
       {TOOLS.map(([id, name, d]) => <button key={id} role="menuitem" onClick={() => setTool(id)}><Icon d={d} />{name}</button>)}
+      <button role="menuitem" className="eye" disabled={!list.length && show} aria-label={show ? 'Nascondi i disegni' : 'Mostra i disegni'}
+        onClick={() => { settings.set({ showDraw: !show }); setTool(null) }}><Icon d={show ? EYE : EYE_OFF} />{show ? 'Nascondi' : 'Mostra'}</button>
     </div>}
     {active && <div ref={root} className={`pen-layer ${using ? 'using' : ''}`}>
       {using && <div className="pen-pad" {...draw} />}
