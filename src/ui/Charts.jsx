@@ -14,6 +14,7 @@ import { setLevels } from '../lib/broker.js'
 import { levelError, pnlAt } from '../lib/calc.js'
 import { fmt, kText, roundTo, usd } from '../lib/num.js'
 import { account, dragging, live, settings, ticket, toast, useStore } from '../lib/store.js'
+import { freeMove } from '../lib/gestures.js'
 import { opening } from '../lib/alerts.js'
 import { drawings, drawingsPrimitive } from '../lib/drawings.js'
 import Drawings, { PENCIL } from './Drawings.jsx'
@@ -97,6 +98,8 @@ function Pulse({ symbol, tf }) {
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
 const local = (t) => new Date(t * 1000)
 const hhmm = (t) => local(t).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+// Candele aggiunte davanti alla vecchia prima candela; negativo se è stata tolta.
+const addedBefore = (list, time, sec) => { const i = list.findIndex((c) => c.time >= time); return i < 0 ? 0 : i || Math.round((time - list[0].time) / sec) }
 const ddmm = (t) => local(t).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })
 
 function Chart({ symbol, tf, full, onFull }) {
@@ -121,9 +124,10 @@ function Chart({ symbol, tf, full, onFull }) {
       timeScale: { borderVisible: false, timeVisible: tf.sec < 86400, rightOffset: 6, barSpacing: 7, tickMarkFormatter: (t, type) => (type < 3 ? ddmm(t) : hhmm(t)) },
       localization: { locale: 'it-IT', timeFormatter: (t) => `${ddmm(t)} ${tf.sec < 86400 ? hhmm(t) : ''}` },
       crosshair: { mode: 0 },
-      // Nella pagina il dito in verticale scorre la pagina; a tutto schermo muove il grafico e si può tirare anche la scala dei prezzi.
+      // Nella pagina un gesto che parte in verticale scorre la pagina; a tutto schermo muove il grafico e si può tirare anche la
+      // scala dei prezzi. Il resto del movimento è in lib/gestures.js.
       handleScroll: { vertTouchDrag: !!full },
-      handleScale: { axisPressedMouseMove: { time: true, price: !!full } },
+      handleScale: { axisPressedMouseMove: { time: true, price: !!full }, pinch: false },
     })
     // EMA 200: aggiunta prima delle candele, così resta dietro. La scala segue solo le candele.
     const ema = chart.addSeries(LineSeries, { color: css('--ema'), lineWidth: 1, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, priceFormat: { type: 'custom', minMove: 10 ** -m.pd, formatter: (p) => fmt(p, m.pd) }, autoscaleInfoProvider: () => null })
@@ -155,11 +159,13 @@ function Chart({ symbol, tf, full, onFull }) {
     // A tutto schermo si scorre anche nelle candele più vecchie, caricate man mano.
     const source = () => (full ? longCandles(symbol, tf.id).list : candles(symbol, tf.id))
     const reset = () => {
+      move?.auto()
       const n = source().length
       for (const i of [0, 1]) chart.priceScale('right', i).applyOptions({ autoScale: true })
       chart.timeScale().setVisibleLogicalRange({ from: n - (full ? 70 : 54), to: n + 6 })
     }
     api.current.reset = reset
+    const move = freeMove(box.current, { chart, series: price, full: !!full, reset, onMove: () => placeEdge() })
     if (full) chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r && r.from < 20 && source().length < 5000) loadOlder(symbol, tf.base) })
 
     // Zone OBD: si ricalcolano solo quando cambia una candela chiusa, non a ogni prezzo.
@@ -183,7 +189,7 @@ function Chart({ symbol, tf, full, onFull }) {
     pen.set(settings.get().showDraw ? drawings.get()[symbol] : [])
     api.current.pen = pen
     const offTicket = ticket.sub(pen.update)
-    chart.subscribeClick((p) => tap.current?.(p))
+    chart.subscribeClick((p) => { if (!move.justZoomed()) tap.current?.(p) })
 
     const dots = entriesPrimitive(c)
     price.attachPrimitive(dots)
@@ -243,6 +249,9 @@ function Chart({ symbol, tf, full, onFull }) {
       // Anche la candela appena chiusa può ricevere un ultimo ritocco: in quel caso si ridisegna tutto.
       const whole = all || list.at(-1).time !== lastTime || list[0].time !== firstTime || list.at(-2)?.close !== lastClose
       const live = settings.get().rsiMode === 'live'
+      // Vista scelta a mano: con una candela nuova o più storico restano sullo schermo le stesse candele.
+      const kept = whole && !first && move.moved() ? chart.timeScale().getVisibleLogicalRange() : null
+      const shift = kept ? addedBefore(list, firstTime, tf.sec) : 0
       const s = whole || live ? stochRsi(rsiBars(list)) : null
       const point = (arr) => (c2, i) => (arr[i] == null ? { time: c2.time } : { time: c2.time, value: arr[i] })
       if (whole) {
@@ -254,6 +263,7 @@ function Chart({ symbol, tf, full, onFull }) {
         if (s?.d[i] != null) d.update({ time: list[i].time, value: s.d[i] })
       }
       drawEma(list, whole)
+      if (kept) chart.timeScale().setVisibleLogicalRange({ from: kept.from + shift, to: kept.to + shift })
       lastTime = list.at(-1).time; firstTime = list[0].time; lastClose = list.at(-2)?.close
       if (first) { first = false; reset() }
       drawObd()
@@ -262,7 +272,7 @@ function Chart({ symbol, tf, full, onFull }) {
     api.current.draw = draw
     draw(true)
     const off = onCandles((s, base, all) => { if (s === symbol && base === tf.base) draw(all) })
-    return () => { off(); offTicket(); cancelAnimationFrame(raf); api.current = null; chart.remove() }
+    return () => { off(); move.off(); offTicket(); cancelAnimationFrame(raf); api.current = null; chart.remove() }
   }, [])
 
   useEffect(() => { api.current?.drawObd() }, [obd])
